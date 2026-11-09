@@ -394,9 +394,30 @@ test('typescript and vtsls prepare hooks find the workspace TypeScript lib', (t)
   writeFile(path.join(root, 'src', 'index.ts'), '');
 
   const ctx = { root, projectDir: project, env: {}, platform: process.platform };
-  assert.equal(builtinServer('typescript').prepare(ctx).initializationOptions.tsserver.path, lib);
-  assert.equal(builtinServer('vtsls').prepare(ctx).initializationOptions.typescript.tsdk, lib);
-  assert.equal(builtinServer('vtsls').prepare(ctx).settings.typescript.tsdk, lib);
+  const typescript = builtinServer('typescript').prepare(ctx).initializationOptions.tsserver;
+  assert.equal(typescript.path, lib);
+  assert.equal(typescript.useSyntaxServer, 'never');
+  const vtsls = builtinServer('vtsls').prepare(ctx);
+  assert.equal(vtsls.initializationOptions.typescript.tsdk, lib);
+  assert.equal(vtsls.settings.typescript.tsdk, lib);
+  assert.equal(vtsls.initializationOptions.typescript.tsserver.useSyntaxServer, 'never');
+  assert.equal(vtsls.settings.typescript.tsserver.useSyntaxServer, 'never');
+});
+
+test('the typescript prepare hooks disable the syntax server without a workspace TypeScript', (t) => {
+  const project = temporaryDirectory(t);
+  const root = path.join(project, 'app');
+  writeFile(path.join(root, 'main.mjs'), 'export const value = 1;\n');
+
+  const ctx = { root, projectDir: project, env: {}, platform: process.platform };
+  const initializationOptions = builtinServer('typescript').prepare(ctx).initializationOptions;
+  assert.deepEqual(initializationOptions, { tsserver: { useSyntaxServer: 'never' } });
+
+  const vtsls = builtinServer('vtsls').prepare(ctx);
+  assert.deepEqual(vtsls.initializationOptions, {
+    typescript: { tsserver: { useSyntaxServer: 'never' } },
+  });
+  assert.deepEqual(vtsls.settings, { typescript: { tsserver: { useSyntaxServer: 'never' } } });
 });
 
 test('python prepare hooks prefer VIRTUAL_ENV and fall back to a local venv', (t) => {
