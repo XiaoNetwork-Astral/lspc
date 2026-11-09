@@ -17,6 +17,7 @@ import { lspsHome, projectDirFor, revokeTrust, trustProjectConfig } from '../lib
 import { runDaemon } from '../lib/daemon.mjs';
 import { LspsError, exitCodeFor } from '../lib/errors.mjs';
 import { connect, endpointPath, ensureDaemon, stopDaemon } from '../lib/ipc.mjs';
+import { runUpdate } from '../lib/updater.mjs';
 
 const PACKAGE_FILE = fileURLToPath(new URL('../package.json', import.meta.url));
 const version = JSON.parse(fs.readFileSync(PACKAGE_FILE, 'utf8')).version;
@@ -168,6 +169,9 @@ async function main() {
       return;
     case 'stop':
       await runStop();
+      return;
+    case 'update':
+      await runUpdate({ check: parsed.options.check === true });
       return;
     default:
       await runForward(parsed);

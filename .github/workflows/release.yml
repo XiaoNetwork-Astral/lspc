@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Validate stable release version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; const tag = process.env.RELEASE_TAG; const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')); const stable = /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/; if (!stable.test(pkg.version) || tag !== 'v' + pkg.version) { console.error('Release tag ' + tag + ' must equal v' + pkg.version + ' and be a stable version'); process.exit(1); }"
+      - run: npm run check
+      - run: npm test
+      - run: sha256sum installer.sh installer.ps1 cleanup.sh cleanup.ps1 > SHA256SUMS
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: gh release create "$RELEASE_TAG" installer.sh installer.ps1 cleanup.sh cleanup.ps1 SHA256SUMS --verify-tag --title "lsps $RELEASE_TAG" --generate-notes

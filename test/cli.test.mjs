@@ -134,6 +134,23 @@ test('missing and extra positionals are usage errors', () => {
   assertUsage(() => parse(['restart', 'one', 'two']), /unexpected argument "two"/);
 });
 
+test('update parses with and without --check and rejects extra arguments', () => {
+  assert.deepEqual(parse(['update']), {
+    action: 'run',
+    command: 'update',
+    positionals: [],
+    options: {},
+  });
+  assert.deepEqual(parse(['update', '--check']), {
+    action: 'run',
+    command: 'update',
+    positionals: [],
+    options: { check: true },
+  });
+  assertUsage(() => parse(['update', '--check=yes']), /does not take a value/);
+  assertUsage(() => parse(['update', 'now']), /unexpected argument "now"/);
+});
+
 test('--incoming combined with --outgoing is a usage error', () => {
   assertUsage(
     () => parse(['calls', 'a.fake:1:1', '--incoming', '--outgoing']),

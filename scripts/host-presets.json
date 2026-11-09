@@ -1,0 +1,14 @@
+{
+  "claude": {
+    "skills": ".claude/skills",
+    "manifest": "installed-skills-claude.txt"
+  },
+  "codex": {
+    "skills": ".agents/skills",
+    "manifest": "installed-skills-codex.txt"
+  },
+  "other": {
+    "skills": null,
+    "manifest": "installed-skills-other-{key}.txt"
+  }
+}
