@@ -468,3 +468,31 @@ test('invalid JSON reports the file path and the parse error', (t) => {
   assert.ok(error.message.startsWith(`${file}: `), error.message);
   assert.match(error.message, /JSON|Unexpected|Expected|end of/i);
 });
+
+test('a new custom server keeps its own timeouts, restart policy, and diagnostics flag', (t) => {
+  const { home, project } = trees(t);
+  writeJson(path.join(home, 'config.json'), {
+    servers: {
+      mine: {
+        command: 'my-ls',
+        extensionToLanguage: { '.mine': 'mine' },
+        startupTimeout: 1111,
+        shutdownTimeout: 2222,
+        requestTimeout: 3333,
+        restartOnCrash: false,
+        maxRestarts: 0,
+        diagnostics: false,
+        transport: 'stdio',
+      },
+    },
+  });
+
+  const server = load({ home, project }).servers.get('mine');
+  assert.equal(server.startupTimeout, 1111);
+  assert.equal(server.shutdownTimeout, 2222);
+  assert.equal(server.requestTimeout, 3333);
+  assert.equal(server.restartOnCrash, false);
+  assert.equal(server.maxRestarts, 0);
+  assert.equal(server.diagnostics, false);
+  assert.equal(server.sources.maxRestarts, 'global');
+});
