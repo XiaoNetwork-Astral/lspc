@@ -759,6 +759,71 @@ test('finds --symbol through documentSymbol and reports ambiguity', async (t) =>
   );
 });
 
+test('falls back to the first use of --symbol when the file only imports it', async (t) => {
+  const fixture = await createFixture(t);
+  const util = await fixture.write('src/util.ts', UTIL_SOURCE);
+  const file = await fixture.write(
+    'src/uses.ts',
+    "import { parseArgs } from './util';\nconst options = parseArgs([]);\n",
+  );
+  const client = await fixture.server(
+    fakeConfig({
+      capabilities: { definitionProvider: true, documentSymbolProvider: true },
+      results: {
+        'textDocument/documentSymbol': [
+          {
+            result: [
+              {
+                name: 'options',
+                kind: 14,
+                range: range(1, 6, 1, 29),
+                selectionRange: range(1, 6, 1, 13),
+                children: [],
+              },
+            ],
+          },
+        ],
+        'textDocument/definition': [
+          {
+            match: { uriEndsWith: 'uses.ts', line: 0, character: 9 },
+            result: [location(util, 3, 9, 3, 18)],
+          },
+          {
+            match: { uriEndsWith: 'uses.ts', line: 1, character: 16 },
+            result: [location(util, 3, 9, 3, 18)],
+          },
+        ],
+      },
+    }),
+  );
+  fixture.manager.setFile(file, [client]);
+
+  const first = await run(fixture, 'definition', ['src/uses.ts'], { symbol: 'parseArgs' });
+  assert.equal(first.exitCode, 0, first.stderr);
+  assert.equal(
+    first.stdout,
+    'src/util.ts:4:10  function parseArgs(argv: string[]): Options {\n' +
+      'note: src/uses.ts declares no "parseArgs"; using its use at 1:10\n',
+  );
+
+  const second = await run(fixture, 'definition', ['src/uses.ts'], {
+    symbol: 'parseArgs',
+    occurrence: 2,
+  });
+  assert.equal(second.exitCode, 0, second.stderr);
+  assert.match(second.stdout, /using its use at 2:17\n$/);
+
+  const missing = await run(fixture, 'definition', ['src/uses.ts'], {
+    symbol: 'parseArgs',
+    occurrence: 3,
+  });
+  assert.equal(missing.exitCode, 1);
+  assert.equal(
+    missing.stderr,
+    'error: SYMBOL_NOT_FOUND: symbol "parseArgs" (occurrence 3) not found in src/uses.ts\n',
+  );
+});
+
 test('reports BAD_LOCATION when a position command has no column or symbol', async (t) => {
   const fixture = await createFixture(t);
   const app = await fixture.write('src/app.ts', APP_SOURCE);
