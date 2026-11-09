@@ -1,0 +1,38 @@
+{
+  "name": "lsps",
+  "version": "0.1.0",
+  "description": "A harness-neutral LSP client and language-server manager that gives any agent harness code intelligence through a CLI and a bundled skill.",
+  "private": true,
+  "license": "MIT",
+  "author": "BlueFunny & Claude",
+  "type": "module",
+  "bin": {
+    "lsps": "bin/lsps.mjs"
+  },
+  "files": [
+    "bin",
+    "installer.ps1",
+    "installer.sh",
+    "cleanup.ps1",
+    "cleanup.sh",
+    "lib",
+    "skill",
+    "scripts"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "node scripts/check-syntax.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "sync-skills": "node scripts/installer-core.mjs sync"
+  },
+  "devDependencies": {
+    "prettier": "3.9.10",
+    "pyright": "1.1.414",
+    "typescript": "6.0.3",
+    "typescript-language-server": "6.0.3"
+  }
+}
