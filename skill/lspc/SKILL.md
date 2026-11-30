@@ -36,6 +36,7 @@ Shared options: `--limit N` (default 50 results), `--timeout MS`, `--cwd DIR`, a
 - Pass the files you changed to `lspc diagnostics` after editing, and fix what it reports before moving on. It rereads the files from disk, so it always checks what you just wrote. The project's own build, type-check, and test commands remain the final word; `lspc` gives fast feedback between them.
 - Look up references before you rename, remove, or change the signature of a symbol, so every use gets updated.
 - The first call in a project starts the language server, which can take several seconds; large projects index for longer. A `note: ... still indexing` line means the results may be incomplete; run the command again shortly.
+- If every `lspc` call is as slow as the first, or a note says the previous daemon was killed, the harness is ending background processes when each command finishes. If the harness can run a long-lived background command, start `lspc daemon` there once; later calls reuse it.
 - Paths in the output are relative to the current directory when they are inside it. `path:line:col` locations can be passed straight back into `lspc`.
 
 ## When something is missing

@@ -173,11 +173,33 @@ test('root help lists every non-hidden command and the location forms', () => {
     const pattern = new RegExp(`^  ${command.name}\\b`, 'm');
     assert.match(help, pattern, command.name);
   }
-  assert.doesNotMatch(help, /^  daemon\b/m);
   assert.match(help, /path:LINE:COL/);
   assert.match(help, /path:LINE --symbol NAME/);
   assert.match(help, /path --symbol NAME/);
   for (const line of help.split('\n')) assert.ok(line.length <= 100, line);
+});
+
+test('daemon is a visible command whose help says when to run it', () => {
+  const daemon = COMMANDS.find((command) => command.name === 'daemon');
+  assert.equal(daemon.hidden, undefined);
+  assert.match(rootHelp(), /^  daemon\b/m);
+
+  const help = commandHelp('daemon').replace(/\s+/g, ' ');
+  assert.match(
+    help,
+    /^Run the daemon in the foreground until it is idle or stopped For hosts that end background processes after each command\./,
+  );
+  assert.match(help, /LSPC_IDLE_TIMEOUT sets the idle exit in seconds \(default 1800\)\./);
+});
+
+test('daemon parses as a run command that takes no arguments', () => {
+  assert.deepEqual(parse(['daemon']), {
+    action: 'run',
+    command: 'daemon',
+    positionals: [],
+    options: {},
+  });
+  assertUsage(() => parse(['daemon', 'extra']), /unexpected argument "extra"/);
 });
 
 test('command help describes every command and aliases', () => {

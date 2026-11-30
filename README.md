@@ -91,6 +91,7 @@ lspc diagnostics src/app.ts src/util.ts       # errors and warnings, read fresh 
 lspc servers                                  # which servers exist, are installed, and are running
 lspc restart [SERVER_ID]                      # restart one server or all of them
 lspc stop                                     # stop the background daemon
+lspc daemon                                   # run the daemon in the foreground for hosts that end background processes
 ```
 
 A location is `path:LINE:COL`, `path:LINE --symbol NAME`, or `path --symbol NAME`; lines and columns start at 1 and count characters as they appear in the file. The first command starts a per-user background daemon, which starts each language server the first time a file needs it and exits after 30 idle minutes. For every option, see `lspc help <command>`
@@ -156,6 +157,7 @@ Where a language has several servers, the first one installed is used; the other
 | ------------------- | ----------------------------------------------- | --------- |
 | `LSPC_HOME`         | Settings, trust records, logs, and daemon state | `~/.lspc` |
 | `LSPC_IDLE_TIMEOUT` | Seconds the daemon stays up with no requests    | `1800`    |
+| `LSPC_DAEMON`       | `off` runs every command without the daemon     | unset     |
 
 ## License
 

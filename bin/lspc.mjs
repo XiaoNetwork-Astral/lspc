@@ -5,7 +5,9 @@
  * This module owns the process boundary: it parses argv, runs the commands
  * that must not need a daemon (help, version, daemon, trust, stop),
  * forwards everything else over the CLI-to-daemon channel, and turns returned
- * text, errors, and exit codes into process output.
+ * text, errors, and exit codes into process output. When the daemon cannot be
+ * used, or LSPC_DAEMON=off asks for it, the command runs in this process with
+ * the same output. Notes about a killed or unstartable daemon follow the output.
  */
 
 import fs from 'node:fs';
@@ -17,6 +19,8 @@ import { lspcHome, projectDirFor, revokeTrust, trustProjectConfig } from '../lib
 import { runDaemon } from '../lib/daemon.mjs';
 import { LspcError, exitCodeFor } from '../lib/errors.mjs';
 import { connect, endpointPath, ensureDaemon, stopDaemon } from '../lib/ipc.mjs';
+import { Manager } from '../lib/manager.mjs';
+import { execute } from '../lib/operations.mjs';
 import { runUpdate } from '../lib/updater.mjs';
 
 const PACKAGE_FILE = fileURLToPath(new URL('../package.json', import.meta.url));
@@ -109,29 +113,79 @@ function forwardedOptions(options) {
   return rest;
 }
 
+function writeResult(result) {
+  if (typeof result?.stdout === 'string') process.stdout.write(result.stdout);
+  if (typeof result?.stderr === 'string') process.stderr.write(result.stderr);
+  process.exitCode = Number.isInteger(result?.exitCode) ? result.exitCode : 0;
+}
+
+function writeNotes(notes) {
+  for (const note of notes) process.stdout.write(`${note}\n`);
+}
+
+function killedDaemonNote(pid) {
+  return `note: the previous lspc daemon (pid ${pid}) was killed instead of stopping; if this host ends background processes when a command finishes, keep "lspc daemon" running as a long-lived background command so language servers stay warm`;
+}
+
+function unstartedDaemonNote(reason) {
+  return `note: the lspc daemon could not start (${reason}); ran without it, so language servers started from scratch`;
+}
+
+/** Runs the request in this process with a private manager, as the daemon would. */
+async function runDirect(request, notes) {
+  const manager = new Manager({ home: lspcHome(), clientVersion: version });
+  let result;
+  try {
+    result = await execute(manager, request);
+  } finally {
+    await manager.stopAll();
+  }
+  writeResult(result);
+  writeNotes(notes);
+}
+
 async function runForward(parsed) {
   const home = lspcHome();
   const cwd = effectiveCwd(parsed.options);
   const projectDir = projectDirFor(cwd, { explicit: parsed.options.project });
+  const request = {
+    command: parsed.command,
+    cwd,
+    projectDir,
+    env: process.env,
+    positionals: parsed.positionals,
+    options: forwardedOptions(parsed.options),
+  };
 
-  let connection;
+  if (process.env.LSPC_DAEMON === 'off') {
+    await runDirect(request, []);
+    return;
+  }
+
+  let started;
   try {
-    connection = await ensureDaemon({ home, version, env: process.env });
-    const result = await connection.request('execute', {
-      command: parsed.command,
-      cwd,
-      projectDir,
-      env: process.env,
-      positionals: parsed.positionals,
-      options: forwardedOptions(parsed.options),
-    });
-    if (typeof result?.stdout === 'string') process.stdout.write(result.stdout);
-    if (typeof result?.stderr === 'string') process.stderr.write(result.stderr);
-    process.exitCode = Number.isInteger(result?.exitCode) ? result.exitCode : 0;
+    started = await ensureDaemon({ home, version, env: process.env });
+  } catch (error) {
+    const failure = daemonError(error, home);
+    const notes = [];
+    if (Number.isInteger(failure.data?.killedPid)) {
+      notes.push(killedDaemonNote(failure.data.killedPid));
+    }
+    notes.push(unstartedDaemonNote(failure.data?.reason ?? failure.message));
+    await runDirect(request, notes);
+    return;
+  }
+
+  const { connection, killedPid } = started;
+  const notes = killedPid === null ? [] : [killedDaemonNote(killedPid)];
+  try {
+    const result = await connection.request('execute', request);
+    writeResult(result);
+    writeNotes(notes);
   } catch (error) {
     throw daemonError(error, home);
   } finally {
-    connection?.close();
+    connection.close();
   }
 }
 
@@ -161,9 +215,13 @@ async function main() {
   }
 
   switch (parsed.command) {
-    case 'daemon':
-      await runDaemon({ version });
+    case 'daemon': {
+      const outcome = await runDaemon({ version });
+      if (outcome?.alreadyRunning === true) {
+        process.stdout.write(`lspc daemon is already running (pid ${outcome.pid})\n`);
+      }
       return;
+    }
     case 'trust':
       await runTrust(parsed.options);
       return;

@@ -91,6 +91,7 @@ lspc diagnostics src/app.ts src/util.ts       # 错误和警告，每次都从�
 lspc servers                                  # 有哪些服务器、是否已安装、是否在运行
 lspc restart [SERVER_ID]                      # 重启某个服务器或全部服务器
 lspc stop                                     # 停止后台 daemon
+lspc daemon                                   # 在前台运行 daemon，供每条命令结束后就清理后台进程的宿主使用
 ```
 
 位置可以写成 `path:LINE:COL`、`path:LINE --symbol NAME` 或 `path --symbol NAME`；行号和列号从 1 开始，列按文件中看到的字符计数。第一条命令会启动当前用户的后台 daemon，它在某个文件第一次需要时才启动对应的语言服务器，空闲 30 分钟后退出。全部选项见 `lspc help <command>`
@@ -152,10 +153,11 @@ lspc stop                                     # 停止后台 daemon
 
 ### 环境变量
 
-| 变量                | 说明                                   | 默认值    |
-| ------------------- | -------------------------------------- | --------- |
-| `LSPC_HOME`         | 设置、信任记录、日志和 daemon 状态目录 | `~/.lspc` |
-| `LSPC_IDLE_TIMEOUT` | daemon 无请求时保持运行的秒数          | `1800`    |
+| 变量                | 说明                                                       | 默认值    |
+| ------------------- | ---------------------------------------------------------- | --------- |
+| `LSPC_HOME`         | 设置、信任记录、日志和 daemon 状态目录                     | `~/.lspc` |
+| `LSPC_IDLE_TIMEOUT` | daemon 无请求时保持运行的秒数                              | `1800`    |
+| `LSPC_DAEMON`       | 设为 `off` 时每条命令都不经过 daemon，直接在当前进程中运行 | 未设置    |
 
 ## 许可证
 
