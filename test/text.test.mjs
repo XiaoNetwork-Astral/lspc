@@ -15,10 +15,10 @@ import {
 } from '../lib/text.mjs';
 
 test('stripBom removes only a leading BOM', () => {
-  assert.equal(stripBom('﻿const a = 1;'), 'const a = 1;');
+  assert.equal(stripBom('\uFEFFconst a = 1;'), 'const a = 1;');
   assert.equal(stripBom('const a = 1;'), 'const a = 1;');
-  assert.equal(stripBom('﻿'), '');
-  assert.equal(stripBom('a﻿'), 'a﻿');
+  assert.equal(stripBom('\uFEFF'), '');
+  assert.equal(stripBom('a\uFEFF'), 'a\uFEFF');
 });
 
 test('splitLines splits CRLF, CR, and LF and keeps a trailing empty line', () => {

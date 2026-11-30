@@ -7,8 +7,8 @@ import fs from 'node:fs';
 
 /**
  * Returns the trace events written so far. A missing file has no events, and a
- * line that is still being appended does not parse yet; a later read sees it
- * complete.
+ * final line that is still being appended is skipped until it is complete;
+ * any other line that does not parse is an error.
  */
 export function readTrace(tracePath) {
   let text;
@@ -18,13 +18,16 @@ export function readTrace(tracePath) {
     if (error.code === 'ENOENT') return [];
     throw error;
   }
-  const events = [];
-  for (const line of text.split('\n')) {
-    if (line === '') continue;
+  const lines = text.split('\n');
+  // Text after the last newline may still be mid-append, so it waits for a
+  // later read; every complete line must parse.
+  const pending = lines.pop();
+  const events = lines.filter((line) => line !== '').map((line) => JSON.parse(line));
+  if (pending !== '') {
     try {
-      events.push(JSON.parse(line));
+      events.push(JSON.parse(pending));
     } catch {
-      // The last line can be mid-append; the next read sees it complete.
+      // Not complete yet.
     }
   }
   return events;
