@@ -7,11 +7,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { pathKey } from '../lib/paths.mjs';
 import { findRoot } from '../lib/resolve.mjs';
 import { BUILTIN_SERVERS } from '../lib/servers.mjs';
+import { temporaryDirectory, writeFile } from './helpers/temp.mjs';
 
 const LANGUAGE_IDS = new Set([
   'typescript',
@@ -147,17 +147,6 @@ const EXPECTED_GROUPS = [
   'lint',
 ];
 
-function temporaryDirectory(t, prefix = 'lspc-servers-') {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
-  return directory;
-}
-
-function writeFile(file, text = '') {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text);
-}
-
 function pythonExecutable(venv, platform) {
   return path.join(
     venv,
@@ -269,7 +258,7 @@ test('the typescript exclude markers skip a nearer deno project', (t) => {
     boundary: project,
     platform: process.platform,
   });
-  assert.deepEqual(result, { root: null, excluded: true });
+  assert.deepEqual(result, { root: null, excluded: true, excludeMarker: 'deno.json' });
 });
 
 test('the deno catalog entry is a strict root', (t) => {
@@ -283,7 +272,7 @@ test('the deno catalog entry is a strict root', (t) => {
     boundary: project,
     platform: process.platform,
   });
-  assert.deepEqual(result, { root: null, excluded: false });
+  assert.deepEqual(result, { root: null, excluded: false, excludeMarker: null });
 });
 
 test('rust-analyzer climbs to an outer Cargo workspace', (t) => {

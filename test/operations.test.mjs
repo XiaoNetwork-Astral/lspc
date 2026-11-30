@@ -6,6 +6,7 @@ import { LspcError } from '../lib/errors.mjs';
 import { execute } from '../lib/operations.mjs';
 import { pathToUri } from '../lib/paths.mjs';
 import { createFixture, traceMessages } from './helpers/stub-manager.mjs';
+import { waitFor } from './helpers/wait.mjs';
 
 const UTIL_SOURCE = [
   'interface Options {',
@@ -52,16 +53,6 @@ function request(fixture, command, positionals = [], options = {}) {
 
 function run(fixture, command, positionals = [], options = {}) {
   return execute(fixture.manager, request(fixture, command, positionals, options));
-}
-
-async function waitFor(check, { timeoutMs = 5_000, label = 'condition' } = {}) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await check();
-    if (value) return value;
-    if (Date.now() >= deadline) throw new Error(`Timed out waiting for ${label}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
 }
 
 function range(startLine, startCharacter, endLine = startLine, endCharacter = startCharacter + 1) {
@@ -342,7 +333,7 @@ test('renders workspace symbols from running servers', async (t) => {
         ],
       },
     }),
-    { id: 'typescript', group: 'typescript' },
+    { id: 'typescript' },
   );
   fixture.manager.setRunning([client]);
 
@@ -375,9 +366,14 @@ test('filters workspace symbol servers by --language', async (t) => {
         ],
       },
     }),
-    { id: 'python', group: 'python' },
+    { id: 'pyright' },
   );
   fixture.manager.setRunning([python]);
+  fixture.manager.setStatus({
+    servers: [{ id: 'pyright', group: 'python' }],
+    disabled: [],
+    notes: [],
+  });
 
   const result = await run(fixture, 'workspace-symbols', ['parse'], { language: 'python' });
   assert.equal(result.stdout, 'function py_parse  src/util.ts:4:10\n');

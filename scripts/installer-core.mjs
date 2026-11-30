@@ -20,6 +20,15 @@ import { fileURLToPath } from 'node:url';
 
 import { lspcHome } from '../lib/config.mjs';
 import { stopDaemon } from '../lib/ipc.mjs';
+import {
+  checkStableTag,
+  compareVersions,
+  lastNonEmptyLine,
+  parseVersion,
+  repositorySlug,
+  samePath,
+  stableTagFromListing,
+} from '../lib/release.mjs';
 
 const scriptFile = fileURLToPath(import.meta.url);
 const scriptDir = path.dirname(scriptFile);
@@ -35,7 +44,6 @@ const installRecordFile = path.join(stateDir, 'install.json');
 const manifestPattern = /^installed-skills-[A-Za-z0-9-]+\.txt$/;
 const hostRecordPattern = /^installed-skills-[A-Za-z0-9-]+\.host\.json$/;
 const skillNamePattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const versionPattern = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
 // Tests redirect HOME/USERPROFILE and LSPC_HOME and must never run npm or touch
 // the network. The seam skips npm link and the global command checks.
@@ -61,15 +69,6 @@ class InstallerError extends Error {
 
 function fail(message, fix) {
   throw new InstallerError(message, fix);
-}
-
-// The last non-empty line of a command's output, or undefined.
-function lastLine(text) {
-  return String(text || '')
-    .trim()
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .pop();
 }
 
 function step(mark, message, detail) {
@@ -110,87 +109,21 @@ function readPackage() {
   return pkg;
 }
 
-function parseVersion(value) {
-  if (typeof value !== 'string') return null;
-  const match = versionPattern.exec(value.trim());
-  if (!match) return null;
-  return {
-    major: Number(match[1]),
-    minor: Number(match[2]),
-    patch: Number(match[3]),
-    prerelease: match[4] ? match[4].split('.') : [],
-  };
-}
-
-// Semver precedence, including prerelease ordering. Returns -1, 0 or 1.
-function compareVersions(left, right) {
-  const a = parseVersion(left);
-  const b = parseVersion(right);
-
-  if (!a || !b) fail(`Invalid version: ${!a ? left : right}`, 'Use a version such as 0.1.0');
-  for (const key of ['major', 'minor', 'patch']) {
-    if (a[key] !== b[key]) return a[key] < b[key] ? -1 : 1;
-  }
-
-  if (!a.prerelease.length && !b.prerelease.length) return 0;
-  if (!a.prerelease.length) return 1;
-  if (!b.prerelease.length) return -1;
-  const length = Math.max(a.prerelease.length, b.prerelease.length);
-  for (let index = 0; index < length; index += 1) {
-    const x = a.prerelease[index];
-    const y = b.prerelease[index];
-    if (x === undefined) return -1;
-    if (y === undefined) return 1;
-    const xNumeric = /^\d+$/.test(x);
-    const yNumeric = /^\d+$/.test(y);
-    if (xNumeric && yNumeric) {
-      const difference = Number(x) - Number(y);
-      if (difference) return difference < 0 ? -1 : 1;
-    } else if (xNumeric !== yNumeric) {
-      return xNumeric ? -1 : 1;
-    } else if (x !== y) {
-      return x < y ? -1 : 1;
-    }
-  }
-
-  return 0;
-}
-
 function stableTagVersion(tag) {
-  if (
-    typeof tag !== 'string' ||
-    tag.length > 200 ||
-    !/^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(tag)
-  ) {
+  const check = checkStableTag(tag);
+  if (check.problem === 'invalid') {
     fail(
       `Release has an invalid version tag: ${tag}`,
       'Publish a stable v<major>.<minor>.<patch> GitHub Release',
     );
   }
-
-  const parsed = parseVersion(tag.replace(/^v/i, ''));
-  if (parsed.prerelease.length) {
+  if (check.problem === 'prerelease') {
     fail(
       `Only stable semantic-version releases can be installed: ${tag}`,
       'Publish a stable release, or install the release manually with git',
     );
   }
-
-  return `${parsed.major}.${parsed.minor}.${parsed.patch}`;
-}
-
-function canonical(value) {
-  if (!value) return null;
-  let resolved = path.resolve(value);
-  try {
-    resolved = fs.realpathSync.native(resolved);
-  } catch {}
-  if (process.platform === 'win32') resolved = resolved.replace(/^\\\\\?\\/, '').toLowerCase();
-  return resolved;
-}
-
-function samePath(left, right) {
-  return !!left && !!right && canonical(left) === canonical(right);
+  return check.version;
 }
 
 function lstatIfExists(file) {
@@ -796,7 +729,7 @@ function runNpm(args, { timeoutMs = 900000, allowFailure = false } = {}) {
     );
 
   if (!allowFailure && result.status !== 0) {
-    const detail = lastLine(result.stderr || result.stdout);
+    const detail = lastNonEmptyLine(result.stderr || result.stdout);
     fail(
       `npm ${args[0]} failed (exit ${result.status})${detail ? `: ${detail.slice(0, 300)}` : ''}`,
       `cd "${checkoutRoot}" && npm ${args.join(' ')}`,
@@ -813,7 +746,7 @@ function npmPrefix() {
   }
 
   const result = runNpm(['prefix', '-g'], { timeoutMs: 60000 });
-  const prefix = lastLine(result.stdout);
+  const prefix = lastNonEmptyLine(result.stdout);
   if (!prefix) fail('Cannot read the npm global prefix', 'Run: npm prefix -g');
 
   return path.resolve(prefix);
@@ -895,7 +828,7 @@ function verifyCommand(prefix, version) {
   }
 
   const result = runShim(shim, ['--version'], { timeoutMs: 60000 });
-  const reported = lastLine(result.stdout) || '';
+  const reported = lastNonEmptyLine(result.stdout) || '';
   if (result.error || result.status !== 0 || reported !== version) {
     step('!', 'lspc does not resolve to this checkout', `reported ${reported || 'nothing'}`);
     step('!', 'lspc PATH fix', pathHint(prefix));
@@ -1003,7 +936,7 @@ function git(args, { allowFailure = false } = {}) {
     fail(`Cannot run git: ${result.error.message}`, 'Install Git and reopen the terminal');
 
   if (!allowFailure && result.status !== 0) {
-    const detail = lastLine(result.stderr || result.stdout);
+    const detail = lastNonEmptyLine(result.stderr || result.stdout);
     fail(
       `git ${args[0]} failed (exit ${result.status})${detail ? `: ${detail.slice(0, 300)}` : ''}`,
       `git -C "${checkoutRoot}" ${args.join(' ')}`,
@@ -1011,36 +944,6 @@ function git(args, { allowFailure = false } = {}) {
   }
 
   return result;
-}
-
-function repositorySlug(value) {
-  if (typeof value !== 'string') return null;
-
-  const text = value.trim().replace(/^git\+/i, '');
-  const scp = /^git@github\.com:([^/\s]+)\/([^/\s]+?)(?:\.git)?$/i.exec(text);
-  if (scp) return `${scp[1]}/${scp[2]}`;
-
-  try {
-    const url = new URL(text);
-
-    if (
-      !['https:', 'ssh:'].includes(url.protocol) ||
-      url.hostname.toLowerCase() !== 'github.com' ||
-      url.port ||
-      url.search ||
-      url.hash
-    )
-      return null;
-
-    if (url.protocol === 'ssh:') {
-      if (url.username !== 'git' || url.password) return null;
-    } else if (url.username || url.password) return null;
-
-    const match = /^\/([^/]+)\/([^/]+?)(?:\.git)?$/.exec(url.pathname);
-    return match ? `${match[1]}/${match[2]}` : null;
-  } catch {
-    return null;
-  }
 }
 
 function officialRepository(pkg) {
@@ -1120,12 +1023,8 @@ async function latestReleaseTag(official) {
   const listing = git(['ls-remote', '--tags', '--refs', '--sort=-version:refname', 'origin'], {
     allowFailure: true,
   });
-  if (listing.status === 0) {
-    for (const line of String(listing.stdout || '').split(/\r?\n/)) {
-      const match = /refs\/tags\/(v?\d+\.\d+\.\d+)$/.exec(line.trim());
-      if (match) return match[1];
-    }
-  }
+  const tag = listing.status === 0 ? stableTagFromListing(listing.stdout) : null;
+  if (tag) return tag;
 
   fail(
     'Cannot determine the latest lspc release',

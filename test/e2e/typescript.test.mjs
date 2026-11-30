@@ -19,9 +19,9 @@ import {
   locate,
   missingServer,
   removeWorkspace,
-  runCli,
   waitForProcessGone,
 } from './helpers.mjs';
+import { runCli } from '../helpers/cli.mjs';
 
 const SERVER = 'typescript-language-server';
 const skip = missingServer(SERVER)

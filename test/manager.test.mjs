@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 import { Manager } from '../lib/manager.mjs';
 import { LspClient } from '../lib/lsp-client.mjs';
+import { readTrace } from './helpers/trace.mjs';
+import { waitFor } from './helpers/wait.mjs';
 
 const fakeServerPath = fileURLToPath(new URL('./helpers/fake-lsp-server.mjs', import.meta.url));
 
@@ -21,40 +23,10 @@ function writeJson(file, value) {
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
 }
 
-function readTrace(tracePath) {
-  let text;
-  try {
-    text = fs.readFileSync(tracePath, 'utf8');
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  }
-  const events = [];
-  for (const line of text.split('\n')) {
-    if (line === '') continue;
-    try {
-      events.push(JSON.parse(line));
-    } catch {
-      // The last line can be mid-append; the next read sees it complete.
-    }
-  }
-  return events;
-}
-
 function incoming(trace, method) {
   return trace
     .filter((event) => event.dir === 'in' && event.message?.method === method)
     .map((event) => event.message);
-}
-
-async function waitFor(check, { timeoutMs = 5000, label = 'condition' } = {}) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await check();
-    if (value) return value;
-    if (Date.now() >= deadline) throw new Error(`Timed out waiting for ${label}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
 }
 
 function waitForTrace(tracePath, method) {

@@ -20,6 +20,7 @@ import { runDaemon } from '../lib/daemon.mjs';
 import { LspcError, exitCodeFor } from '../lib/errors.mjs';
 import { connect, daemonLogPath, endpointPath, ensureDaemon, stopDaemon } from '../lib/ipc.mjs';
 import { Manager } from '../lib/manager.mjs';
+import { formatError } from '../lib/format.mjs';
 import { execute } from '../lib/operations.mjs';
 import { runUpdate } from '../lib/updater.mjs';
 
@@ -29,13 +30,6 @@ const version = JSON.parse(fs.readFileSync(PACKAGE_FILE, 'utf8')).version;
 function effectiveCwd(options) {
   const base = process.cwd();
   return options.cwd === undefined ? base : path.resolve(base, options.cwd);
-}
-
-function formatError(error) {
-  const code = error instanceof LspcError ? error.code : 'INTERNAL';
-  const lines = [`error: ${code}: ${error?.message ?? String(error)}`];
-  for (const detail of error?.details ?? []) lines.push(`  ${detail}`);
-  return `${lines.join('\n')}\n`;
 }
 
 function daemonError(error, home) {

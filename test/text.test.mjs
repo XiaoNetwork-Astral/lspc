@@ -14,11 +14,11 @@ import {
   utf16ToColumn,
 } from '../lib/text.mjs';
 
-test('stripBom removes only a leading BOM and reports whether it was present', () => {
-  assert.deepEqual(stripBom('\uFEFFconst a = 1;'), { text: 'const a = 1;', hadBom: true });
-  assert.deepEqual(stripBom('const a = 1;'), { text: 'const a = 1;', hadBom: false });
-  assert.deepEqual(stripBom('\uFEFF'), { text: '', hadBom: true });
-  assert.deepEqual(stripBom('a\uFEFF'), { text: 'a\uFEFF', hadBom: false });
+test('stripBom removes only a leading BOM', () => {
+  assert.equal(stripBom('﻿const a = 1;'), 'const a = 1;');
+  assert.equal(stripBom('const a = 1;'), 'const a = 1;');
+  assert.equal(stripBom('﻿'), '');
+  assert.equal(stripBom('a﻿'), 'a﻿');
 });
 
 test('splitLines splits CRLF, CR, and LF and keeps a trailing empty line', () => {

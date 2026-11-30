@@ -7,7 +7,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { LspcError } from '../lib/errors.mjs';
 import { canonicalPath, pathKey } from '../lib/paths.mjs';
@@ -20,20 +19,10 @@ import {
   revokeTrust,
   trustProjectConfig,
 } from '../lib/config.mjs';
-
-function temporaryDirectory(t, prefix = 'lspc-config-') {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
-  return directory;
-}
-
-function writeText(file, text) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text);
-}
+import { temporaryDirectory, writeFile } from './helpers/temp.mjs';
 
 function writeJson(file, value) {
-  writeText(file, `${JSON.stringify(value, null, 2)}\n`);
+  writeFile(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
 function trees(t) {
@@ -255,7 +244,7 @@ test('trust is stored by canonical key and editing the file invalidates it', (t)
 
   assert.equal(load({ home, project }).servers.get('typescript').command, 'trusted-ts');
 
-  writeText(projectFile, `${fs.readFileSync(projectFile, 'utf8')}\n`);
+  writeFile(projectFile, `${fs.readFileSync(projectFile, 'utf8')}\n`);
   assert.equal(isTrusted(projectFile, { home }), false);
   const afterEdit = load({ home, project });
   assert.equal(afterEdit.servers.get('typescript').command, 'typescript-language-server');
@@ -461,7 +450,7 @@ test('an unknown substitution variable is a configuration error', (t) => {
 test('invalid JSON reports the file path and the parse error', (t) => {
   const { home, project } = trees(t);
   const file = path.join(home, 'config.json');
-  writeText(file, '{"servers": ');
+  writeFile(file, '{"servers": ');
   const error = captureConfigError(() => load({ home, project }));
   assert.ok(error instanceof LspcError);
   assert.equal(error.code, 'CONFIG_ERROR');

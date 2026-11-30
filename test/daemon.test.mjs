@@ -12,27 +12,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { endpointPath, connect } from '../lib/ipc.mjs';
 
-import { daemonPid, endpointIsAbsent, runCli } from './e2e/helpers.mjs';
+import { daemonPid, endpointIsAbsent, runCli } from './helpers/cli.mjs';
+import { waitFor } from './helpers/wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FAKE_SERVER = path.join(ROOT, 'test', 'helpers', 'fake-lsp-server.mjs');
 const DAEMON_MODULE = pathToFileURL(path.join(ROOT, 'lib', 'daemon.mjs')).href;
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-
-async function waitFor(check, { message = 'condition' } = {}) {
-  const deadline = Date.now() + 15_000;
-  for (;;) {
-    const value = await check();
-    if (value) return value;
-    if (Date.now() >= deadline) throw new Error(`timed out waiting for ${message}`);
-    await delay(50);
-  }
-}
 
 async function daemonInfo(home, version = VERSION) {
   const connection = await connect(endpointPath({ home }));
@@ -239,7 +229,7 @@ test('a daemon running another version is replaced by a new process', async (t) 
       const info = await daemonInfo(fixture.home, '0.0.0-old');
       return info?.version === '0.0.0-old';
     },
-    { message: 'the old daemon to answer hello' },
+    { timeoutMs: 15_000, label: 'the old daemon to answer hello' },
   );
   assert.equal(oldDaemon.pid !== undefined, true);
 
@@ -251,7 +241,7 @@ test('a daemon running another version is replaced by a new process', async (t) 
       const info = await daemonInfo(fixture.home);
       return info?.version === VERSION ? info : null;
     },
-    { message: 'the replacement daemon' },
+    { timeoutMs: 15_000, label: 'the replacement daemon' },
   );
   assert.notEqual(replacement.pid, oldDaemon.pid);
 });
@@ -290,9 +280,13 @@ test('the daemon and its language server exit after the idle timeout', async (t)
   const serverPid = instancePid(status.stdout);
   assert.equal(isProcessAlive(serverPid), true);
 
-  await waitFor(() => endpointIsAbsent(fixture.home), { message: 'the idle daemon to exit' });
+  await waitFor(() => endpointIsAbsent(fixture.home), {
+    timeoutMs: 15_000,
+    label: 'the idle daemon to exit',
+  });
   await waitFor(() => !isProcessAlive(serverPid), {
-    message: 'the fake language server to exit',
+    timeoutMs: 15_000,
+    label: 'the fake language server to exit',
   });
 });
 

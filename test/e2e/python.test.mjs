@@ -10,7 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { createWorkspace, locate, missingServer, removeWorkspace, runCli } from './helpers.mjs';
+import { runCli } from '../helpers/cli.mjs';
+import { createWorkspace, locate, missingServer, removeWorkspace } from './helpers.mjs';
 
 const SERVER = 'pyright-langserver';
 const skip = missingServer(SERVER)

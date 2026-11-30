@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { COMMANDS, commandHelp, parse, rootHelp } from '../lib/cli.mjs';
 import { isTrusted } from '../lib/config.mjs';
 import { LspcError } from '../lib/errors.mjs';
-import { runCli } from './e2e/helpers.mjs';
+import { runCli } from './helpers/cli.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -85,7 +85,7 @@ test('an unknown option is a usage error', () => {
 test('an unknown command suggests the closest command name', () => {
   assertUsage(() => parse(['refrences', 'a']), /unknown command "refrences".*"references"/);
   assertUsage(() => parse(['zzzzzz']), /unknown command "zzzzzz"/);
-  assertUsage(() => parse(['skill', 'install']), /unknown command "skill"/);
+  assertUsage(() => parse(['frobnicate', 'install']), /unknown command "frobnicate"/);
 });
 
 test('missing and extra positionals are usage errors', () => {

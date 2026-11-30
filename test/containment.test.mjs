@@ -18,7 +18,7 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { daemonRecordPath } from '../lib/ipc.mjs';
-import { daemonPid, endpointIsAbsent, runCli } from './e2e/helpers.mjs';
+import { daemonPid, endpointIsAbsent, runCli } from './helpers/cli.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FAKE_SERVER = path.join(ROOT, 'test', 'helpers', 'fake-lsp-server.mjs');

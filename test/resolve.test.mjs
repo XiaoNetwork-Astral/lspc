@@ -6,7 +6,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -16,19 +15,9 @@ import {
   localBinDirs,
   parseNpmCmdShim,
 } from '../lib/resolve.mjs';
+import { temporaryDirectory, writeFile } from './helpers/temp.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-function temporaryDirectory(t, prefix = 'lspc-resolve-') {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
-  return directory;
-}
-
-function writeFile(file, text = '') {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text);
-}
 
 test('findExecutable finds a PATHEXT executable in a temporary directory', (t) => {
   const directory = temporaryDirectory(t);
@@ -212,7 +201,7 @@ test('findRoot returns the nearest marker within the boundary', (t) => {
     boundary: project,
     platform: process.platform,
   });
-  assert.deepEqual(result, { root: nested, excluded: false });
+  assert.deepEqual(result, { root: nested, excluded: false, excludeMarker: null });
 });
 
 test('findRoot finishes a whole tier before starting the next one', (t) => {
@@ -249,7 +238,7 @@ test('findRoot matches simple glob markers against directory entries', (t) => {
     boundary: project,
     platform: process.platform,
   });
-  assert.deepEqual(result, { root: project, excluded: false });
+  assert.deepEqual(result, { root: project, excluded: false, excludeMarker: null });
 });
 
 test('findRoot stops with excluded when an exclude marker is nearer', (t) => {
@@ -266,7 +255,7 @@ test('findRoot stops with excluded when an exclude marker is nearer', (t) => {
     boundary: project,
     platform: process.platform,
   });
-  assert.deepEqual(result, { root: null, excluded: true });
+  assert.deepEqual(result, { root: null, excluded: true, excludeMarker: 'deno.json' });
 });
 
 test('findRoot falls back to the project directory unless the root is strict', (t) => {
@@ -276,7 +265,7 @@ test('findRoot falls back to the project directory unless the root is strict', (
 
   assert.deepEqual(
     findRoot(file, { markers: ['tsconfig.json'], boundary: project, platform: process.platform }),
-    { root: project, excluded: false },
+    { root: project, excluded: false, excludeMarker: null },
   );
   assert.deepEqual(
     findRoot(file, {
@@ -285,7 +274,7 @@ test('findRoot falls back to the project directory unless the root is strict', (
       strict: true,
       platform: process.platform,
     }),
-    { root: null, excluded: false },
+    { root: null, excluded: false, excludeMarker: null },
   );
 });
 
@@ -302,5 +291,5 @@ test('findRoot falls back to the file directory when the file is outside the bou
     boundary: project,
     platform: process.platform,
   });
-  assert.deepEqual(result, { root: path.dirname(file), excluded: false });
+  assert.deepEqual(result, { root: path.dirname(file), excluded: false, excludeMarker: null });
 });

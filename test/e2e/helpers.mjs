@@ -1,25 +1,21 @@
 /**
- * Shared plumbing for the tests that drive the real `lspc` CLI in a child
- * process: the runner, the daemon checks, fixture copying, the temporary
- * workspace lifecycle, source-position lookup, and the devDependency/skip
- * checks. The real-language-server tests use all of it; the CLI test uses only
- * the runner, and the daemon and containment tests use the runner and the
- * daemon checks. It knows nothing about what each fixture declares or which LSP
- * features are expected.
+ * Shared plumbing for the real-language-server tests under `test/e2e/`: fixture
+ * copying, the temporary workspace lifecycle, source-position lookup, the
+ * devDependency check, and process polling. The CLI runner and the daemon
+ * checks come from `test/helpers/cli.mjs`. It knows nothing about what each
+ * fixture declares or which LSP features are expected.
  */
 
-import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
-import { connect, endpointPath } from '../../lib/ipc.mjs';
+import { splitLines } from '../../lib/text.mjs';
+import { runCli } from '../helpers/cli.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const BIN = path.join(ROOT, 'bin', 'lspc.mjs');
 const FIXTURES = path.join(ROOT, 'test', 'fixtures', 'e2e');
 
 const LOCAL_BIN = path.join(ROOT, 'node_modules', '.bin');
@@ -44,57 +40,6 @@ export function missingServer(command) {
   return !extensions.some((extension) =>
     fs.existsSync(path.join(LOCAL_BIN, `${command}${extension}`)),
   );
-}
-
-/** Runs `bin/lspc.mjs` and collects its output without ever waiting forever. */
-export function runCli(args, { env, cwd = ROOT, timeoutMs = 60_000 } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [BIN, ...args], {
-      cwd,
-      env,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.setEncoding('utf8');
-    child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk;
-    });
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(
-        new Error(`lspc ${args.join(' ')} timed out after ${timeoutMs} ms\n${stdout}${stderr}`),
-      );
-    }, timeoutMs);
-    child.on('error', (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on('close', (code, signal) => {
-      clearTimeout(timer);
-      resolve({ code, signal, stdout, stderr });
-    });
-  });
-}
-
-/** The pid on the `daemon pid N` line of `lspc servers` output. */
-export function daemonPid(stdout) {
-  const match = /^daemon\s+pid (\d+)/m.exec(stdout);
-  assert.ok(match !== null, `no daemon pid in:\n${stdout}`);
-  return Number(match[1]);
-}
-
-/** True when nothing is listening on the endpoint of `home`. */
-export async function endpointIsAbsent(home) {
-  const connection = await connect(endpointPath({ home }));
-  if (connection === null) return true;
-  connection.close();
-  return false;
 }
 
 /**
@@ -140,7 +85,7 @@ export function locate(project, relativeFile, snippet) {
   if (index < 0) throw new Error(`${JSON.stringify(snippet)} is not in ${relativeFile}`);
 
   const before = text.slice(0, index);
-  const line = before.split(/\r\n|\r|\n/).length;
+  const line = splitLines(before).length;
   const lineStart = Math.max(before.lastIndexOf('\n'), before.lastIndexOf('\r')) + 1;
   const column = [...text.slice(lineStart, index)].length + 1;
   return { line, column, location: `${relativeFile}:${line}:${column}` };

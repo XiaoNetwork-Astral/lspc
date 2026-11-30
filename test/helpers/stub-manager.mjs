@@ -10,7 +10,6 @@
  *   test.
  */
 
-import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,23 +18,9 @@ import { fileURLToPath } from 'node:url';
 import { LspcError } from '../../lib/errors.mjs';
 import { LspClient } from '../../lib/lsp-client.mjs';
 import { pathKey } from '../../lib/paths.mjs';
+import { readTrace } from './trace.mjs';
 
 const fakeServerPath = fileURLToPath(new URL('./fake-lsp-server.mjs', import.meta.url));
-
-/** Reads the fake server's JSONL trace, tolerating a not-yet-created file. */
-function readTrace(tracePath) {
-  let text;
-  try {
-    text = fs.readFileSync(tracePath, 'utf8');
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  }
-  return text
-    .split('\n')
-    .filter((line) => line !== '')
-    .map((line) => JSON.parse(line));
-}
 
 /** Returns the requests of one method that a fake server received. */
 export function traceMessages(client, method) {
@@ -148,7 +133,7 @@ export async function createFixture(t) {
      * Starts a real LspClient over the fake server. Each call gets its own
      * config and trace file so two servers can answer differently.
      */
-    async server(config = {}, { id = 'fake', group, clientOptions = {} } = {}) {
+    async server(config = {}, { id = 'fake', clientOptions = {} } = {}) {
       const index = clients.length;
       const configPath = path.join(dir, `fake-config-${index}.json`);
       const tracePath = path.join(dir, `fake-trace-${index}.jsonl`);
@@ -167,7 +152,6 @@ export async function createFixture(t) {
         clientVersion: '0.1.0',
         ...clientOptions,
       });
-      if (group !== undefined) client.group = group;
       client.trace = () => readTrace(tracePath);
       clients.push(client);
       return client;

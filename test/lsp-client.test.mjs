@@ -8,7 +8,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,45 +15,15 @@ import { fileURLToPath } from 'node:url';
 
 import { LspClient } from '../lib/lsp-client.mjs';
 import { pathToUri } from '../lib/paths.mjs';
+import { readTrace } from './helpers/trace.mjs';
+import { waitFor } from './helpers/wait.mjs';
 
 const fakeServerPath = fileURLToPath(new URL('./helpers/fake-lsp-server.mjs', import.meta.url));
-
-function readTrace(tracePath) {
-  let text;
-  try {
-    text = fs.readFileSync(tracePath, 'utf8');
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  }
-  const events = [];
-  for (const line of text.split('\n')) {
-    if (line === '') continue;
-    try {
-      events.push(JSON.parse(line));
-    } catch {
-      // The last line can be mid-append; the next read sees it complete.
-    }
-  }
-  return events;
-}
 
 function incoming(trace, method) {
   return trace
     .filter((event) => event.dir === 'in' && event.message?.method === method)
     .map((event) => event.message);
-}
-
-// Waits for an observable condition (a trace line, an event, a flag) instead
-// of sleeping for a guessed duration.
-async function waitFor(check, { timeoutMs = 5000, label = 'condition' } = {}) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await check();
-    if (value) return value;
-    if (Date.now() >= deadline) throw new Error(`Timed out waiting for ${label}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
 }
 
 function isAlive(pid) {

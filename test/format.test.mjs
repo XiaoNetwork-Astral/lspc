@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
+import { LspcError } from '../lib/errors.mjs';
 import {
   capOutput,
   flattenHoverContents,
@@ -442,11 +443,16 @@ test('appends deduplicated notes after the result lines', () => {
 
 test('renders an LspcError with indented details', () => {
   assert.equal(
-    formatError({
-      code: 'NO_SERVER',
-      message: 'nothing applies',
-      details: ['install a server', 'run lspc servers'],
-    }),
+    formatError(
+      new LspcError('NO_SERVER', 'nothing applies', {
+        details: ['install a server', 'run lspc servers'],
+      }),
+    ),
     'error: NO_SERVER: nothing applies\n  install a server\n  run lspc servers\n',
   );
+});
+
+test('reports any error that is not an LspcError as INTERNAL', () => {
+  const error = Object.assign(new Error('boom'), { code: 'ENOENT' });
+  assert.equal(formatError(error), 'error: INTERNAL: boom\n');
 });

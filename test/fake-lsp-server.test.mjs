@@ -7,35 +7,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { Connection, RpcClosedError, RpcTimeoutError } from '../lib/jsonrpc.mjs';
+import { readTrace } from './helpers/trace.mjs';
 
 const fakeServerPath = fileURLToPath(new URL('./helpers/fake-lsp-server.mjs', import.meta.url));
-
-function readTrace(tracePath) {
-  let text;
-  try {
-    text = fs.readFileSync(tracePath, 'utf8');
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  }
-  const events = [];
-  for (const line of text.split('\n')) {
-    if (line === '') continue;
-    try {
-      events.push(JSON.parse(line));
-    } catch {
-      // The last line can be mid-append; a later change event reads it complete.
-    }
-  }
-  return events;
-}
 
 async function startServer(t, config = {}) {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'lspc-'));
