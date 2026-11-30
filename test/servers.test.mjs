@@ -147,7 +147,7 @@ const EXPECTED_GROUPS = [
   'lint',
 ];
 
-function temporaryDirectory(t, prefix = 'lsps-servers-') {
+function temporaryDirectory(t, prefix = 'lspc-servers-') {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   return directory;

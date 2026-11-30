@@ -16,7 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { LspsError } from '../../lib/errors.mjs';
+import { LspcError } from '../../lib/errors.mjs';
 import { LspClient } from '../../lib/lsp-client.mjs';
 import { pathKey } from '../../lib/paths.mjs';
 
@@ -87,7 +87,7 @@ export class StubManager {
     this.clientsForCalls.push({ file, context });
     const entry = this.#files.get(pathKey(path.resolve(file)));
     if (entry === undefined) {
-      throw new LspsError('NO_SERVER', `No language server applies to ${file}`);
+      throw new LspcError('NO_SERVER', `No language server applies to ${file}`);
     }
     if (entry.error !== undefined) throw entry.error;
     return { clients: entry.clients, notes: [...entry.notes] };
@@ -117,7 +117,7 @@ export class StubManager {
  * `server()` use that directory as their root and are shut down in `t.after`.
  */
 export async function createFixture(t) {
-  const created = await fsp.mkdtemp(path.join(os.tmpdir(), 'lsps-'));
+  const created = await fsp.mkdtemp(path.join(os.tmpdir(), 'lspc-'));
   // On Windows os.tmpdir() can be an 8.3 short path; canonicalPath() expands
   // it, so the fixture root must be the real path or file keys will not match.
   const dir = await fsp.realpath(created);
@@ -166,8 +166,8 @@ export async function createFixture(t) {
 
       const env = {
         ...process.env,
-        LSPS_FAKE_CONFIG: configPath,
-        LSPS_FAKE_TRACE: tracePath,
+        LSPC_FAKE_CONFIG: configPath,
+        LSPC_FAKE_TRACE: tracePath,
       };
       const client = await LspClient.start({
         id,

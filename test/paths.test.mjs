@@ -100,7 +100,7 @@ test('toAbsolutePath accepts file URIs on both platforms', () => {
 });
 
 test('canonicalPath resolves a real temp directory and appends a missing child', (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lsps-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lspc-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
   const sub = path.join(root, 'sub');

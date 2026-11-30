@@ -1,6 +1,6 @@
 /**
  * End-to-end tests for the TypeScript and JavaScript catalog entries, driving
- * the real `lsps` CLI against the repository's typescript-language-server.
+ * the real `lspc` CLI against the repository's typescript-language-server.
  *
  * The TypeScript fixture lives in a temporary copy with its own tsconfig; the
  * JavaScript fixture has no tsconfig or jsconfig and imports `.mjs` files, so

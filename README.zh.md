@@ -1,46 +1,46 @@
-# lsps
+# lspc
 
 [English](README.md) | 中文
 
-`lsps` 让编程 Agent 拥有编辑器级别的代码智能：跳转到定义、查找引用、查看类型、列出符号、查找实现、追踪调用方，以及在修改后检查错误。它在一个共享的后台进程里运行真正的语言服务器（typescript-language-server、pyright、gopls、rust-analyzer、clangd 等），Agent 通过 `lsps` 命令和随附的 skill 使用它们。本项目面向没有原生 LSP 支持的 harness，例如 Codex 或自建的 Agent
+`lspc` 让编程 Agent 拥有编辑器级别的代码智能：跳转到定义、查找引用、查看类型、列出符号、查找实现、追踪调用方，以及在修改后检查错误。它在一个共享的后台进程里运行真正的语言服务器（typescript-language-server、pyright、gopls、rust-analyzer、clangd 等），Agent 通过 `lspc` 命令和随附的 skill 使用它们。本项目面向没有原生 LSP 支持的 harness，例如 Codex 或自建的 Agent
 
 ## 开发者预览
 
-LSPS 目前是 0.1 版，命令和输出格式仍可能变化，详见[更新日志](CHANGELOG.md)
+LSPC 目前是 0.1 版，命令和输出格式仍可能变化，详见[更新日志](CHANGELOG.md)
 
-安装程序需要 **Node.js 22+**、**npm** 和 **Git**。LSPS 不会自动下载语言服务器：需要哪个请自行安装，`lsps servers` 会列出已找到的服务器以及其余服务器的安装方法
+安装程序需要 **Node.js 22+**、**npm** 和 **Git**。LSPC 不会自动下载语言服务器：需要哪个请自行安装，`lspc servers` 会列出已找到的服务器以及其余服务器的安装方法
 
 ## 安装
 
-运行下列命令即可安装 `lsps`，并把 skill 装到本机找到的所有受支持 harness 中（Claude Code、Codex）：
+运行下列命令即可安装 `lspc`，并把 skill 装到本机找到的所有受支持 harness 中（Claude Code、Codex）：
 
 **Linux / macOS：**
 
 ```bash
-curl -fsSL https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/installer.sh | bash
+curl -fsSL https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.sh | bash
 ```
 
 **Windows (PowerShell)：**
 
 ```powershell
-irm https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/installer.ps1 | iex
+irm https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.ps1 | iex
 ```
 
 只装到某一个 harness 时，在 `install` 后写明目标：`claude`、`codex`，或者 `other <SKILLS_DIR>`（适用于任何从目录读取 skill 的 harness）：
 
 ```bash
-curl -fsSL https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/installer.sh | bash -s -- install other ~/my-agent/skills
+curl -fsSL https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.sh | bash -s -- install other ~/my-agent/skills
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/installer.ps1))) install codex
+& ([scriptblock]::Create((irm https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.ps1))) install codex
 ```
 
 ## 更新
 
 ```bash
-lsps update --check   # 查看是否有新版本
-lsps update           # 更新到新版本，并刷新已安装的 skill
+lspc update --check   # 查看是否有新版本
+lspc update           # 更新到新版本，并刷新已安装的 skill
 ```
 
 ## 卸载
@@ -50,52 +50,52 @@ lsps update           # 更新到新版本，并刷新已安装的 skill
 **Linux / macOS：**
 
 ```bash
-curl -fsSL https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/installer.sh | bash -s -- uninstall
+curl -fsSL https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.sh | bash -s -- uninstall
 ```
 
 **Windows (PowerShell)：**
 
 ```powershell
-& ([scriptblock]::Create((irm https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/installer.ps1))) uninstall
+& ([scriptblock]::Create((irm https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.ps1))) uninstall
 ```
 
-卸载会保留 `~/.lsps`，其中有程序本体、设置、信任记录和日志；不再需要时请自行删除
+卸载会保留 `~/.lspc`，其中有程序本体、设置、信任记录和日志；不再需要时请自行删除
 
 ## 清理（仅限特殊情况）
 
-清理脚本会自动查找并删除 `lsps`，同时从受支持的 harness 目录中删除本项目的 skill：
+清理脚本会自动查找并删除 `lspc`，同时从受支持的 harness 目录中删除本项目的 skill：
 
 ```bash
-curl -fsSL https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/cleanup.sh | bash
+curl -fsSL https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/cleanup.sh | bash
 ```
 
 ```powershell
-irm https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/cleanup.ps1 | iex
+irm https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/cleanup.ps1 | iex
 ```
 
 ## 使用
 
-装好 skill 后，Agent 会自行使用 `lsps`：用它查找定义和引用，而不是靠文本搜索去猜；改完文件后对这些文件运行 `lsps diagnostics`。Agent 收到的说明见 [skill/lsps/SKILL.md](skill/lsps/SKILL.md)
+装好 skill 后，Agent 会自行使用 `lspc`：用它查找定义和引用，而不是靠文本搜索去猜；改完文件后对这些文件运行 `lspc diagnostics`。Agent 收到的说明见 [skill/lspc/SKILL.md](skill/lspc/SKILL.md)
 
 ### 命令
 
 ```bash
-lsps definition src/app.ts:12:8               # 第 12 行第 8 列的符号在哪里定义
-lsps references src/app.ts:12 --symbol load   # 第 12 行的 `load` 的所有引用，按文件分组
-lsps hover src/app.ts --symbol App            # 声明 `App` 的类型和文档
-lsps calls src/app.ts --symbol load --both    # 调用方和被调用方
-lsps implementation src/store.ts --symbol Store  # 实现某个接口的类
-lsps symbols src/app.ts                       # 文件中的声明，以树形列出
-lsps workspace-symbols Config --file src/app.ts  # 在整个项目中搜索声明
-lsps diagnostics src/app.ts src/util.ts       # 错误和警告，每次都从磁盘重新读取
-lsps servers                                  # 有哪些服务器、是否已安装、是否在运行
-lsps restart [SERVER_ID]                      # 重启某个服务器或全部服务器
-lsps stop                                     # 停止后台 daemon
+lspc definition src/app.ts:12:8               # 第 12 行第 8 列的符号在哪里定义
+lspc references src/app.ts:12 --symbol load   # 第 12 行的 `load` 的所有引用，按文件分组
+lspc hover src/app.ts --symbol App            # 声明 `App` 的类型和文档
+lspc calls src/app.ts --symbol load --both    # 调用方和被调用方
+lspc implementation src/store.ts --symbol Store  # 实现某个接口的类
+lspc symbols src/app.ts                       # 文件中的声明，以树形列出
+lspc workspace-symbols Config --file src/app.ts  # 在整个项目中搜索声明
+lspc diagnostics src/app.ts src/util.ts       # 错误和警告，每次都从磁盘重新读取
+lspc servers                                  # 有哪些服务器、是否已安装、是否在运行
+lspc restart [SERVER_ID]                      # 重启某个服务器或全部服务器
+lspc stop                                     # 停止后台 daemon
 ```
 
-位置可以写成 `path:LINE:COL`、`path:LINE --symbol NAME` 或 `path --symbol NAME`；行号和列号从 1 开始，列按文件中看到的字符计数。第一条命令会启动当前用户的后台 daemon，它在某个文件第一次需要时才启动对应的语言服务器，空闲 30 分钟后退出。全部选项见 `lsps help <command>`
+位置可以写成 `path:LINE:COL`、`path:LINE --symbol NAME` 或 `path --symbol NAME`；行号和列号从 1 开始，列按文件中看到的字符计数。第一条命令会启动当前用户的后台 daemon，它在某个文件第一次需要时才启动对应的语言服务器，空闲 30 分钟后退出。全部选项见 `lspc help <command>`
 
-输出是给 Agent 读的纯文本，其中的每个位置都可以原样传回 `lsps`。错误以 `error: CODE: message` 的形式写到 stderr，退出码告诉集成方发生了什么：
+输出是给 Agent 读的纯文本，其中的每个位置都可以原样传回 `lspc`。错误以 `error: CODE: message` 的形式写到 stderr，退出码告诉集成方发生了什么：
 
 | 退出码 | 含义                                                       |
 | ------ | ---------------------------------------------------------- |
@@ -107,7 +107,7 @@ lsps stop                                     # 停止后台 daemon
 
 ### 配置
 
-大多数项目不需要配置。全局设置写在 `~/.lsps/config.json`。项目可以自带 `.lsps.json`，但要在该项目里运行 `lsps trust` 之后才会生效，因为项目配置能让 LSPS 运行任意程序。服务器条目的字段与 Claude Code 的 `.lsp.json` 相同，现有条目可以直接复用；详见[配置说明](skill/lsps/references/configuration.md)（英文）
+大多数项目不需要配置。全局设置写在 `~/.lspc/config.json`。项目可以自带 `.lspc.json`，但要在该项目里运行 `lspc trust` 之后才会生效，因为项目配置能让 LSPC 运行任意程序。服务器条目的字段与 Claude Code 的 `.lsp.json` 相同，现有条目可以直接复用；详见[配置说明](skill/lspc/references/configuration.md)（英文）
 
 <details>
 <summary>内置的语言服务器</summary>
@@ -154,8 +154,8 @@ lsps stop                                     # 停止后台 daemon
 
 | 变量                | 说明                                   | 默认值    |
 | ------------------- | -------------------------------------- | --------- |
-| `LSPS_HOME`         | 设置、信任记录、日志和 daemon 状态目录 | `~/.lsps` |
-| `LSPS_IDLE_TIMEOUT` | daemon 无请求时保持运行的秒数          | `1800`    |
+| `LSPC_HOME`         | 设置、信任记录、日志和 daemon 状态目录 | `~/.lspc` |
+| `LSPC_IDLE_TIMEOUT` | daemon 无请求时保持运行的秒数          | `1800`    |
 
 ## 许可证
 

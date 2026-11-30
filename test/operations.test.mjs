@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
-import { LspsError } from '../lib/errors.mjs';
+import { LspcError } from '../lib/errors.mjs';
 import { execute } from '../lib/operations.mjs';
 import { pathToUri } from '../lib/paths.mjs';
 import { createFixture, traceMessages } from './helpers/stub-manager.mjs';
@@ -1109,7 +1109,7 @@ test('maps NO_SERVER from the manager to exit code 2 with details', async (t) =>
   const app = await fixture.write('src/app.ts', APP_SOURCE);
   fixture.manager.setError(
     app,
-    new LspsError('NO_SERVER', 'No server for TypeScript', {
+    new LspcError('NO_SERVER', 'No server for TypeScript', {
       details: ['install typescript-language-server'],
     }),
   );

@@ -1,4 +1,4 @@
-# lsps installer for Windows PowerShell 5.1 and PowerShell 7.
+# lspc installer for Windows PowerShell 5.1 and PowerShell 7.
 # This file is intentionally ASCII-only: Windows PowerShell 5.1 and
 # "irm ... | iex" mishandle non-ASCII source and byte-order marks.
 #
@@ -9,7 +9,7 @@
 #   .\installer.ps1 -h | --help
 #
 # Piped:
-#   irm https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/installer.ps1 | iex
+#   irm https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.ps1 | iex
 #
 # The Node core in scripts/installer-core.mjs performs the actual installation.
 
@@ -17,8 +17,8 @@
 # the step markers into '?'. UTF-8 output also matches what the Node core writes.
 try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {}
 
-$RepoUrl = 'https://github.com/XiaoNetwork-Astral/lsps.git'
-$OfficialSlug = 'XiaoNetwork-Astral/lsps'
+$RepoUrl = 'https://github.com/XiaoNetwork-Astral/lspc.git'
+$OfficialSlug = 'XiaoNetwork-Astral/lspc'
 $CleanupUrl = "https://github.com/$OfficialSlug/releases/latest/download/cleanup.ps1"
 $UsageHint = 'Usage: installer [install [claude|codex|other <SKILLS_DIR>]] | installer uninstall [claude|codex|other <SKILLS_DIR>] | installer -h | --help'
 
@@ -45,9 +45,9 @@ function Fail {
 
 function Show-Help {
     Write-Output @'
-lsps installer (Windows)
+lspc installer (Windows)
 
-Install, upgrade or uninstall lsps for the harnesses on this machine.
+Install, upgrade or uninstall lspc for the harnesses on this machine.
 
 Usage:
   installer [install [claude|codex|other <SKILLS_DIR>]]
@@ -60,30 +60,30 @@ Usage:
 Harnesses:
   claude   ~/.claude/skills (detected when ~/.claude exists)
   codex    ~/.agents/skills (detected when ~/.agents exists)
-  other    any absolute skills directory (recorded in ~/.lsps)
+  other    any absolute skills directory (recorded in ~/.lspc)
 
 Install and upgrade:
   A found Git install is upgraded to the latest release, then the chosen
   harnesses are installed or resynced. Without one, the latest release is
-  cloned into ~/.lsps/app. A non-Git or non-official install is refused: run
+  cloned into ~/.lspc/app. A non-Git or non-official install is refused: run
   the cleanup script first, then this installer again.
 
 Uninstall:
-  Without a target, every recorded harness is removed, then the global lsps
+  Without a target, every recorded harness is removed, then the global lspc
   command and the install record. With a target, only that harness.
 
 Get the latest release:
   Windows:
-    irm https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/installer.ps1 | iex
+    irm https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.ps1 | iex
     & ([scriptblock]::Create((irm .../installer.ps1))) uninstall
   Linux and macOS:
     curl -fsSL .../installer.sh | bash
 
 Cleanup (leftovers from a broken or non-Git install):
-  irm https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/cleanup.ps1 | iex
+  irm https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/cleanup.ps1 | iex
 
-The checkout is located from this script's directory, ~/.lsps/install.json
-or the global npm lsps link.
+The checkout is located from this script's directory, ~/.lspc/install.json
+or the global npm lspc link.
 '@
 }
 
@@ -135,7 +135,7 @@ if ($remaining.Count -eq 1) {
     Fail "Unexpected argument: $($remaining[2])" $UsageHint
 }
 
-Write-Output 'lsps installer'
+Write-Output 'lspc installer'
 
 # ---------------------------------------------------------------------------
 # Fatal prerequisites, checked before anything is downloaded or changed
@@ -199,20 +199,20 @@ function Get-FullPath {
     return [System.IO.Path]::GetFullPath($Path)
 }
 
-function Get-LspsPackage {
+function Get-LspcPackage {
     param([string]$Dir)
     if ([string]::IsNullOrWhiteSpace($Dir)) { return $null }
     $file = Join-Path $Dir 'package.json'
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $null }
     try { $package = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
     catch { return $null }
-    if ($null -ne $package -and $package.name -eq 'lsps') { return $package }
+    if ($null -ne $package -and $package.name -eq 'lspc') { return $package }
     return $null
 }
 
 function Test-UsableCheckout {
     param([string]$Dir)
-    if ($null -eq (Get-LspsPackage $Dir)) { return $false }
+    if ($null -eq (Get-LspcPackage $Dir)) { return $false }
     return (Test-Path -LiteralPath (Join-Path (Join-Path $Dir 'scripts') 'installer-core.mjs') -PathType Leaf)
 }
 
@@ -261,14 +261,14 @@ function Assert-OfficialOrigin {
 # Latest published release tag; the test seam wins, the GitHub API is primary
 # and the remote tag list is the offline fallback.
 function Get-LatestTag {
-    if (-not [string]::IsNullOrWhiteSpace($env:LSPS_INSTALLER_TAG)) {
-        return $env:LSPS_INSTALLER_TAG.Trim()
+    if (-not [string]::IsNullOrWhiteSpace($env:LSPC_INSTALLER_TAG)) {
+        return $env:LSPC_INSTALLER_TAG.Trim()
     }
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     } catch { }
     try {
-        $headers = @{ 'User-Agent' = 'lsps-installer'; 'Accept' = 'application/vnd.github+json' }
+        $headers = @{ 'User-Agent' = 'lspc-installer'; 'Accept' = 'application/vnd.github+json' }
         $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$OfficialSlug/releases/latest" -Headers $headers -TimeoutSec 10 -ErrorAction Stop
         if ($release.tag_name -match '^v?\d+\.\d+\.\d+$') { return [string]$release.tag_name }
     } catch { }
@@ -285,7 +285,7 @@ function Get-LatestTag {
 # Locate the checkout
 # ---------------------------------------------------------------------------
 
-$stateFile = Join-Path (Join-Path $HomeDir '.lsps') 'install.json'
+$stateFile = Join-Path (Join-Path $HomeDir '.lspc') 'install.json'
 $recordRoot = $null
 if (Test-Path -LiteralPath $stateFile -PathType Leaf) {
     try {
@@ -304,7 +304,7 @@ if ([string]::IsNullOrWhiteSpace($npmPrefix)) {
 }
 $globalRoot = $null
 if (-not [string]::IsNullOrWhiteSpace($npmPrefix)) {
-    foreach ($relative in @('node_modules\lsps', 'lib\node_modules\lsps')) {
+    foreach ($relative in @('node_modules\lspc', 'lib\node_modules\lspc')) {
         $globalLink = Join-Path $npmPrefix $relative
         if (Test-Path -LiteralPath $globalLink) {
             $globalRoot = Resolve-RealPath $globalLink
@@ -331,7 +331,7 @@ function Install-FreshCheckout {
     param([string]$Dir)
     $tag = Get-LatestTag
     if ([string]::IsNullOrWhiteSpace($tag)) {
-        Fail 'Cannot determine the latest lsps release' "Check network access, or clone manually: git clone $RepoUrl `"$Dir`""
+        Fail 'Cannot determine the latest lspc release' "Check network access, or clone manually: git clone $RepoUrl `"$Dir`""
     }
     if ($tag -notmatch '^v?\d+\.\d+\.\d+$') {
         Fail "Not a stable release tag: $tag" 'Only v<major>.<minor>.<patch> releases can be installed'
@@ -345,10 +345,10 @@ function Install-FreshCheckout {
             New-Item -ItemType Directory -Path $parent -Force | Out-Null
         }
     }
-    Write-Step 'warn' "Cloning lsps $tag" $Dir
+    Write-Step 'warn' "Cloning lspc $tag" $Dir
     & $gitCommand.Source -c advice.detachedHead=false clone --quiet --branch $tag $RepoUrl $Dir 2>$null
-    if ($LASTEXITCODE -ne 0) { Fail "Cannot clone lsps into $Dir" "git clone --branch $tag $RepoUrl `"$Dir`"" }
-    Write-Step 'ok' "Cloned lsps $tag" $Dir
+    if ($LASTEXITCODE -ne 0) { Fail "Cannot clone lspc into $Dir" "git clone --branch $tag $RepoUrl `"$Dir`"" }
+    Write-Step 'ok' "Cloned lspc $tag" $Dir
 }
 
 $mode = 'fresh'
@@ -356,7 +356,7 @@ if ($null -ne $checkout) {
     $mode = 'found'
     Assert-GitCheckout $checkout
     Assert-OfficialOrigin $checkout
-    Write-Step 'ok' 'Using lsps checkout' $checkout
+    Write-Step 'ok' 'Using lspc checkout' $checkout
     if ($actionValue -eq 'uninstall') {
         Write-Step 'ok' 'Found an existing install; uninstalling' $checkout
     } else {
@@ -364,17 +364,17 @@ if ($null -ne $checkout) {
     }
 } else {
     if ($actionValue -eq 'uninstall') {
-        Fail 'No existing lsps install was found to uninstall' "Run the cleanup script to remove leftovers: $CleanupUrl"
+        Fail 'No existing lspc install was found to uninstall' "Run the cleanup script to remove leftovers: $CleanupUrl"
     }
-    Write-Step 'warn' 'No install found; cloning the latest release into ~/.lsps/app'
-    $freshPath = Get-FullPath (Join-Path (Join-Path $HomeDir '.lsps') 'app')
+    Write-Step 'warn' 'No install found; cloning the latest release into ~/.lspc/app'
+    $freshPath = Get-FullPath (Join-Path (Join-Path $HomeDir '.lspc') 'app')
     Install-FreshCheckout $freshPath
     $checkout = $freshPath
 }
 
 $corePath = Join-Path (Join-Path $checkout 'scripts') 'installer-core.mjs'
 if (-not (Test-Path -LiteralPath $corePath -PathType Leaf)) {
-    Fail "The installer core is missing: $corePath" 'Update the checkout to a published lsps release and retry'
+    Fail "The installer core is missing: $corePath" 'Update the checkout to a published lspc release and retry'
 }
 Write-Step 'ok' 'Using installer core' $corePath
 
@@ -393,14 +393,14 @@ if (-not [string]::IsNullOrWhiteSpace($skillsValue)) { $coreArgs += @('--skills'
 & $nodeCommand.Source $corePath @coreArgs
 $coreStatus = $LASTEXITCODE
 if ($coreStatus -ne 0) {
-    [Console]::Error.WriteLine("  $([char]0x2717) lsps $actionValue failed (exit $coreStatus)")
+    [Console]::Error.WriteLine("  $([char]0x2717) lspc $actionValue failed (exit $coreStatus)")
     exit $coreStatus
 }
 
 Write-Output ''
-Write-Step 'ok' "lsps $actionValue complete"
+Write-Step 'ok' "lspc $actionValue complete"
 if ($actionValue -eq 'uninstall') {
     Write-Output "  Checkout kept at $checkout"
 } else {
-    Write-Output '  Next: lsps --help lists the commands; lsps update keeps the checkout current.'
+    Write-Output '  Next: lspc --help lists the commands; lspc update keeps the checkout current.'
 }

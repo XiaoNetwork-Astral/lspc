@@ -81,19 +81,19 @@ function withBarrier(config = {}) {
 
 async function roundTrip(client) {
   await client.request('textDocument/hover', {
-    textDocument: { uri: 'file:///lsps-barrier' },
+    textDocument: { uri: 'file:///lspc-barrier' },
     position: { line: 0, character: 0 },
   });
 }
 
 async function makeFixture(t, config = {}) {
-  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'lsps-'));
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'lspc-'));
   const configPath = path.join(dir, 'config.json');
   const tracePath = path.join(dir, 'trace.jsonl');
   await fsp.writeFile(configPath, JSON.stringify(withBarrier(config)), 'utf8');
 
   const state = { client: undefined };
-  const env = { ...process.env, LSPS_FAKE_CONFIG: configPath, LSPS_FAKE_TRACE: tracePath };
+  const env = { ...process.env, LSPC_FAKE_CONFIG: configPath, LSPC_FAKE_TRACE: tracePath };
   const launch = { file: process.execPath, args: [fakeServerPath] };
 
   t.after(async () => {
@@ -165,7 +165,7 @@ test('sends the documented initialize params and client capabilities', async (t)
     { label: 'initialize request' },
   );
 
-  assert.deepEqual(initialize.params.clientInfo, { name: 'lsps', version: '9.9.9' });
+  assert.deepEqual(initialize.params.clientInfo, { name: 'lspc', version: '9.9.9' });
   assert.equal(initialize.params.processId, process.pid);
   assert.equal(initialize.params.locale, 'en');
   assert.equal(initialize.params.rootUri, pathToUri(fixture.dir));
@@ -565,7 +565,7 @@ test('refuses workspace/applyEdit and reports the read-only client reason', asyn
   );
   assert.deepEqual(reply.result, {
     applied: false,
-    failureReason: 'lsps is a read-only client',
+    failureReason: 'lspc is a read-only client',
   });
 });
 
@@ -719,7 +719,7 @@ test('maps a request timeout to REQUEST_TIMEOUT and stays usable afterwards', as
   const fixture = await makeFixture(t, { hangOn: ['textDocument/hover'] });
   const client = await fixture.start();
   const params = {
-    textDocument: { uri: 'file:///lsps-timeout' },
+    textDocument: { uri: 'file:///lspc-timeout' },
     position: { line: 0, character: 0 },
   };
 
@@ -748,7 +748,7 @@ test('reports SERVER_EXITED and emits exit when the server crashes on a request'
   const exitEvent = once(client, 'exit');
 
   const pending = client.request('textDocument/hover', {
-    textDocument: { uri: 'file:///lsps-crash' },
+    textDocument: { uri: 'file:///lspc-crash' },
     position: { line: 0, character: 0 },
   });
   const rejection = assert.rejects(pending, (error) => {

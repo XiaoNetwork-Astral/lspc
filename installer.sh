@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lsps installer for Linux and macOS.
+# lspc installer for Linux and macOS.
 #
 # Usage:
 #   ./installer.sh [install [claude|codex|other <SKILLS_DIR>]]
@@ -7,14 +7,14 @@
 #   ./installer.sh -h | --help
 #
 # Piped:
-#   curl -fsSL https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/installer.sh | bash
+#   curl -fsSL https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.sh | bash
 #   curl -fsSL .../installer.sh | bash -s -- uninstall
 #
 # The Node core in scripts/installer-core.mjs performs the actual installation.
 set -eu
 
-repo_url='https://github.com/XiaoNetwork-Astral/lsps.git'
-official_slug='XiaoNetwork-Astral/lsps'
+repo_url='https://github.com/XiaoNetwork-Astral/lspc.git'
+official_slug='XiaoNetwork-Astral/lspc'
 cleanup_url="https://github.com/$official_slug/releases/latest/download/cleanup.sh"
 usage_hint='Usage: installer [install [claude|codex|other <SKILLS_DIR>]] | installer uninstall [claude|codex|other <SKILLS_DIR>] | installer -h | --help'
 
@@ -50,9 +50,9 @@ fail() {
 
 usage() {
   cat <<'EOF'
-lsps installer (Linux and macOS)
+lspc installer (Linux and macOS)
 
-Install, upgrade or uninstall lsps for the harnesses on this machine.
+Install, upgrade or uninstall lspc for the harnesses on this machine.
 
 Usage:
   installer [install [claude|codex|other <SKILLS_DIR>]]
@@ -65,30 +65,30 @@ Usage:
 Harnesses:
   claude   ~/.claude/skills (detected when ~/.claude exists)
   codex    ~/.agents/skills (detected when ~/.agents exists)
-  other    any absolute skills directory (recorded in ~/.lsps)
+  other    any absolute skills directory (recorded in ~/.lspc)
 
 Install and upgrade:
   A found Git install is upgraded to the latest release, then the chosen
   harnesses are installed or resynced. Without one, the latest release is
-  cloned into ~/.lsps/app. A non-Git or non-official install is refused: run
+  cloned into ~/.lspc/app. A non-Git or non-official install is refused: run
   the cleanup script first, then this installer again.
 
 Uninstall:
-  Without a target, every recorded harness is removed, then the global lsps
+  Without a target, every recorded harness is removed, then the global lspc
   command and the install record. With a target, only that harness.
 
 Get the latest release:
   Linux and macOS:
-    curl -fsSL https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/installer.sh | bash
+    curl -fsSL https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.sh | bash
     curl -fsSL .../installer.sh | bash -s -- uninstall
   Windows:
-    irm https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/installer.ps1 | iex
+    irm https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.ps1 | iex
 
 Cleanup (leftovers from a broken or non-Git install):
-  curl -fsSL https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/cleanup.sh | bash
+  curl -fsSL https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/cleanup.sh | bash
 
-The checkout is located from this script's directory, ~/.lsps/install.json
-or the global npm lsps link.
+The checkout is located from this script's directory, ~/.lspc/install.json
+or the global npm lspc link.
 EOF
 }
 
@@ -156,7 +156,7 @@ if [ $# -gt 0 ]; then
   fail "Unexpected argument: $1" "$usage_hint"
 fi
 
-printf '%s\n' "${bold}lsps installer${reset}"
+printf '%s\n' "${bold}lspc installer${reset}"
 
 # ---------------------------------------------------------------------------
 # Fatal prerequisites, checked before anything is downloaded or changed
@@ -203,18 +203,18 @@ step_ok "npm $npm_version"
 # Checkout discovery helpers
 # ---------------------------------------------------------------------------
 
-read_lsps_name() {
-  node --input-type=module -e 'import fs from "node:fs"; try { const pkg = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); if (pkg && pkg.name === "lsps") process.stdout.write("1"); } catch {}' "$1" 2>/dev/null || true
+read_lspc_name() {
+  node --input-type=module -e 'import fs from "node:fs"; try { const pkg = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); if (pkg && pkg.name === "lspc") process.stdout.write("1"); } catch {}' "$1" 2>/dev/null || true
 }
 
-is_lsps_checkout() {
+is_lspc_checkout() {
   if [ -z "${1:-}" ] || [ ! -d "$1" ] || [ ! -f "$1/package.json" ]; then return 1; fi
-  if [ "$(read_lsps_name "$1/package.json")" = 1 ]; then return 0; fi
+  if [ "$(read_lspc_name "$1/package.json")" = 1 ]; then return 0; fi
   return 1
 }
 
 is_usable_checkout() {
-  if ! is_lsps_checkout "${1:-}"; then return 1; fi
+  if ! is_lspc_checkout "${1:-}"; then return 1; fi
   if [ -f "$1/scripts/installer-core.mjs" ]; then return 0; fi
   return 1
 }
@@ -267,11 +267,11 @@ assert_official_origin() {
 # and the remote tag list is the offline fallback.
 latest_release_tag() {
   local override release tag listing
-  override="${LSPS_INSTALLER_TAG:-}"
+  override="${LSPC_INSTALLER_TAG:-}"
   if [ -n "$override" ]; then printf '%s' "$override"; return 0; fi
   release=''
   if command -v curl >/dev/null 2>&1; then
-    release="$(curl -fsSL --max-time 10 -H 'User-Agent: lsps-installer' -H 'Accept: application/vnd.github+json' \
+    release="$(curl -fsSL --max-time 10 -H 'User-Agent: lspc-installer' -H 'Accept: application/vnd.github+json' \
       "https://api.github.com/repos/$official_slug/releases/latest" 2>/dev/null || true)"
   fi
   if [ -n "$release" ]; then
@@ -287,7 +287,7 @@ latest_release_tag() {
 # Locate the checkout
 # ---------------------------------------------------------------------------
 
-install_record="${HOME:?HOME is not set}/.lsps/install.json"
+install_record="${HOME:?HOME is not set}/.lspc/install.json"
 record_root=''
 if [ -f "$install_record" ]; then
   record_root="$(node --input-type=module -e 'import fs from "node:fs"; try { const record = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); if (record && typeof record.root === "string") process.stdout.write(record.root); } catch {}' "$install_record" 2>/dev/null || true)"
@@ -299,7 +299,7 @@ if [ -z "$npm_prefix" ]; then
 fi
 global_root=''
 if [ -n "$npm_prefix" ]; then
-  for global_link in "$npm_prefix/node_modules/lsps" "$npm_prefix/lib/node_modules/lsps"; do
+  for global_link in "$npm_prefix/node_modules/lspc" "$npm_prefix/lib/node_modules/lspc"; do
     if [ -e "$global_link" ] || [ -L "$global_link" ]; then
       global_root="$(resolve_real_path "$global_link")"
       if [ -n "$global_root" ]; then break; fi
@@ -324,7 +324,7 @@ clone_checkout() {
   local tag
   tag="$(latest_release_tag)"
   if [ -z "$tag" ]; then
-    fail 'Cannot determine the latest lsps release' "Check network access, or clone manually: git clone $repo_url \"$dir\""
+    fail 'Cannot determine the latest lspc release' "Check network access, or clone manually: git clone $repo_url \"$dir\""
   fi
   if ! is_stable_tag "$tag"; then
     fail "Not a stable release tag: $tag" 'Only v<major>.<minor>.<patch> releases can be installed'
@@ -335,11 +335,11 @@ clone_checkout() {
     fi
   fi
   mkdir -p "$(dirname "$dir")"
-  step_warn "Cloning lsps $tag" "$dir"
+  step_warn "Cloning lspc $tag" "$dir"
   if ! git -c advice.detachedHead=false clone --quiet --branch "$tag" "$repo_url" "$dir" < /dev/null; then
-    fail "Cannot clone lsps into $dir" "git clone --branch $tag $repo_url \"$dir\""
+    fail "Cannot clone lspc into $dir" "git clone --branch $tag $repo_url \"$dir\""
   fi
-  step_ok "Cloned lsps $tag" "$dir"
+  step_ok "Cloned lspc $tag" "$dir"
   checkout="$dir"
 }
 
@@ -348,7 +348,7 @@ if [ -n "$checkout" ]; then
   mode='found'
   assert_git_checkout "$checkout"
   assert_official_origin "$checkout"
-  step_ok 'Using lsps checkout' "$checkout"
+  step_ok 'Using lspc checkout' "$checkout"
   if [ "$action" = uninstall ]; then
     step_ok 'Found an existing install; uninstalling' "$checkout"
   else
@@ -356,15 +356,15 @@ if [ -n "$checkout" ]; then
   fi
 else
   if [ "$action" = uninstall ]; then
-    fail 'No existing lsps install was found to uninstall' "Run the cleanup script to remove leftovers: $cleanup_url"
+    fail 'No existing lspc install was found to uninstall' "Run the cleanup script to remove leftovers: $cleanup_url"
   fi
-  step_warn 'No install found; cloning the latest release into ~/.lsps/app'
-  clone_checkout "$HOME/.lsps/app"
+  step_warn 'No install found; cloning the latest release into ~/.lspc/app'
+  clone_checkout "$HOME/.lspc/app"
 fi
 
 core="$checkout/scripts/installer-core.mjs"
 if [ ! -f "$core" ]; then
-  fail "The installer core is missing: $core" 'Update the checkout to a published lsps release and retry'
+  fail "The installer core is missing: $core" 'Update the checkout to a published lspc release and retry'
 fi
 step_ok 'Using installer core' "$core"
 
@@ -386,14 +386,14 @@ core_status=$?
 set -e
 
 if [ "$core_status" -ne 0 ]; then
-  printf '  %s%s%s %s\n' "$red" '✗' "$reset" "lsps $action failed (exit $core_status)" >&2
+  printf '  %s%s%s %s\n' "$red" '✗' "$reset" "lspc $action failed (exit $core_status)" >&2
   exit "$core_status"
 fi
 
 printf '\n'
-step_ok "lsps $action complete"
+step_ok "lspc $action complete"
 if [ "$action" = uninstall ]; then
   printf '  %sCheckout kept at %s%s\n' "$dim" "$checkout" "$reset"
 else
-  printf '  %sNext: lsps --help lists the commands; lsps update keeps the checkout current.%s\n' "$dim" "$reset"
+  printf '  %sNext: lspc --help lists the commands; lspc update keeps the checkout current.%s\n' "$dim" "$reset"
 fi

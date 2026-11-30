@@ -33,4 +33,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: gh release create "$RELEASE_TAG" installer.sh installer.ps1 cleanup.sh cleanup.ps1 SHA256SUMS --verify-tag --title "lsps $RELEASE_TAG" --generate-notes
+        run: gh release create "$RELEASE_TAG" installer.sh installer.ps1 cleanup.sh cleanup.ps1 SHA256SUMS --verify-tag --title "lspc $RELEASE_TAG" --generate-notes

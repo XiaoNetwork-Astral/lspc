@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# lsps cleanup for Linux and macOS.
+# lspc cleanup for Linux and macOS.
 #
-# Standalone: no Node.js and no checkout are required. It removes the lsps
+# Standalone: no Node.js and no checkout are required. It removes the lspc
 # launchers and global link plus skill folders whose SKILL.md frontmatter name
-# is lsps, then leaves everything else alone.
+# is lspc, then leaves everything else alone.
 #
 # Usage:
 #   ./cleanup.sh -h | --help
 set -eu
 
-official_slug='https://github.com/XiaoNetwork-Astral/lsps'
-install_command='curl -fsSL https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/installer.sh | bash'
+official_slug='https://github.com/XiaoNetwork-Astral/lspc'
+install_command='curl -fsSL https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.sh | bash'
 usage_hint='Usage: cleanup.sh [-h | --help]'
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then
@@ -45,24 +45,24 @@ fail() {
 
 usage() {
   cat <<'EOF'
-lsps cleanup (Linux and macOS)
+lspc cleanup (Linux and macOS)
 
-Remove the lsps launchers, the global npm link, and this project's skill
+Remove the lspc launchers, the global npm link, and this project's skill
 folders. No Node.js and no checkout are required.
 
 Usage:
   cleanup.sh -h | --help
 
 What it removes:
-  - lsps found on PATH or in the global npm prefix, after confirming it
-    launches lsps bin/lsps.mjs. When npm owns the link, npm uninstall -g lsps
+  - lspc found on PATH or in the global npm prefix, after confirming it
+    launches lspc bin/lspc.mjs. When npm owns the link, npm uninstall -g lspc
     is used; otherwise the confirmed launcher files and package link are
     deleted directly.
   - Directories in ~/.claude/skills and ~/.agents/skills whose SKILL.md
-    frontmatter name is lsps. Every removed skill folder is backed up under
-    ~/.lsps/backups first.
+    frontmatter name is lspc. Every removed skill folder is backed up under
+    ~/.lspc/backups first.
 
-~/.lsps is left in place for you to delete, and other skills, other harness
+~/.lspc is left in place for you to delete, and other skills, other harness
 directories, and unrelated commands are left alone. Finish by running the
 installer.
 EOF
@@ -95,10 +95,10 @@ normalize_path() {
   esac
 }
 
-printf '%s\n' "${bold}lsps cleanup${reset}"
+printf '%s\n' "${bold}lspc cleanup${reset}"
 
 home="$(normalize_path "${HOME:?HOME is not set}")"
-state_dir="$home/.lsps"
+state_dir="$home/.lspc"
 backup_dir="$state_dir/backups"
 removed=0
 kept=0
@@ -140,16 +140,16 @@ front_matter_name() {
   printf '%s' "$name"
 }
 
-is_lsps_package() {
+is_lspc_package() {
   local dir="$1"
   local file
   if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then return 1; fi
   file="$dir/package.json"
   [ -f "$file" ] || return 1
-  grep -Eq '"name"[[:space:]]*:[[:space:]]*"lsps"' "$file"
+  grep -Eq '"name"[[:space:]]*:[[:space:]]*"lspc"' "$file"
 }
 
-# A launcher is ours when it is a symlink into a checkout's bin/lsps.mjs, or
+# A launcher is ours when it is a symlink into a checkout's bin/lspc.mjs, or
 # when its text mentions that path.
 is_our_shim() {
   local file="$1"
@@ -162,20 +162,20 @@ is_our_shim() {
       *) target="$(dirname "$file")/$target" ;;
     esac
     case "$target" in
-      */bin/lsps.mjs)
+      */bin/lspc.mjs)
         root="$(cd "$(dirname "$target")/.." 2>/dev/null && pwd || true)"
-        if [ -n "$root" ] && is_lsps_package "$root"; then return 0; fi
+        if [ -n "$root" ] && is_lspc_package "$root"; then return 0; fi
         ;;
     esac
     case "$target" in
-      *lsps/bin/lsps.mjs) return 0 ;;
+      *lspc/bin/lspc.mjs) return 0 ;;
     esac
     return 1
   fi
   [ -f "$file" ] || return 1
   text="$(cat -- "$file" 2>/dev/null || true)"
   case "$text" in
-    *lsps/bin/lsps.mjs*|*lsps\\bin\\lsps.mjs*) return 0 ;;
+    *lspc/bin/lspc.mjs*|*lspc\\bin\\lspc.mjs*) return 0 ;;
   esac
   return 1
 }
@@ -218,14 +218,14 @@ clean_skill_dir() {
       continue
     fi
     confirmed='0'
-    if [ "$(front_matter_name "$entry")" = 'lsps' ]; then confirmed='1'; fi
+    if [ "$(front_matter_name "$entry")" = 'lspc' ]; then confirmed='1'; fi
     if [ "$confirmed" = 1 ]; then
       destination="$(backup_skill "$entry" "cleanup-$label-$name")"
       rm -rf -- "$entry"
       step_ok "Removed $label skill $name" "backup: $destination"
       removed=$((removed + 1))
     else
-      step_warn "Kept $label skill $name" 'SKILL.md name is not lsps'
+      step_warn "Kept $label skill $name" 'SKILL.md name is not lspc'
       kept=$((kept + 1))
     fi
   done
@@ -246,20 +246,20 @@ fi
 # When npm owns the global package, let npm remove the link and its launchers
 # together. Confirmed leftovers are still deleted directly below.
 if [ -n "$npm_prefix" ]; then
-  for package_link in "$npm_prefix/node_modules/lsps" "$npm_prefix/lib/node_modules/lsps"; do
-    if ! is_lsps_package "$package_link"; then continue; fi
+  for package_link in "$npm_prefix/node_modules/lspc" "$npm_prefix/lib/node_modules/lspc"; do
+    if ! is_lspc_package "$package_link"; then continue; fi
     if command -v npm >/dev/null 2>&1; then
-      npm uninstall -g lsps --ignore-scripts --no-fund --no-audit >/dev/null 2>&1 || true
-      if is_lsps_package "$package_link"; then
-        npm unlink -g lsps --ignore-scripts --no-fund --no-audit >/dev/null 2>&1 || true
+      npm uninstall -g lspc --ignore-scripts --no-fund --no-audit >/dev/null 2>&1 || true
+      if is_lspc_package "$package_link"; then
+        npm unlink -g lspc --ignore-scripts --no-fund --no-audit >/dev/null 2>&1 || true
       fi
     fi
   done
 
-  for package_link in "$npm_prefix/node_modules/lsps" "$npm_prefix/lib/node_modules/lsps"; do
-    if ! is_lsps_package "$package_link"; then continue; fi
+  for package_link in "$npm_prefix/node_modules/lspc" "$npm_prefix/lib/node_modules/lspc"; do
+    if ! is_lspc_package "$package_link"; then continue; fi
     rm -rf -- "$package_link"
-    step_ok 'Removed the global lsps link' "$package_link"
+    step_ok 'Removed the global lspc link' "$package_link"
     removed=$((removed + 1))
   done
 fi
@@ -282,13 +282,13 @@ scan_shim() {
     step_ok "Removed launcher ${file##*/}" "$file"
     removed=$((removed + 1))
   else
-    step_warn "Kept launcher ${file##*/}" "not an lsps launcher: $file"
+    step_warn "Kept launcher ${file##*/}" "not an lspc launcher: $file"
     kept=$((kept + 1))
   fi
 }
 
 launcher_found='0'
-path_shims="$(type -aP lsps 2>/dev/null || true)"
+path_shims="$(type -aP lspc 2>/dev/null || true)"
 if [ -n "$path_shims" ]; then
   while IFS= read -r found; do
     [ -n "$found" ] || continue
@@ -297,8 +297,8 @@ if [ -n "$path_shims" ]; then
   done <<< "$path_shims"
 fi
 if [ -n "$npm_prefix" ]; then
-  for candidate in "$npm_prefix/lsps" "$npm_prefix/lsps.cmd" "$npm_prefix/lsps.ps1" \
-    "$npm_prefix/bin/lsps"; do
+  for candidate in "$npm_prefix/lspc" "$npm_prefix/lspc.cmd" "$npm_prefix/lspc.ps1" \
+    "$npm_prefix/bin/lspc"; do
     if [ -e "$candidate" ] || [ -L "$candidate" ]; then
       launcher_found='1'
       scan_shim "$candidate"
@@ -306,7 +306,7 @@ if [ -n "$npm_prefix" ]; then
   done
 fi
 if [ "$launcher_found" = 0 ]; then
-  step_warn 'No lsps launcher found on PATH or in the npm prefix'
+  step_warn 'No lspc launcher found on PATH or in the npm prefix'
 fi
 
 # ---------------------------------------------------------------------------
@@ -322,7 +322,7 @@ fi
 if [ "$kept" -gt 0 ]; then
   step_warn "Kept $kept item(s); the reasons are listed above"
 fi
-step_warn 'Left ~/.lsps in place; delete it yourself when you no longer need it'
+step_warn 'Left ~/.lspc in place; delete it yourself when you no longer need it'
 printf '\n'
-printf 'Next: install lsps:\n'
+printf 'Next: install lspc:\n'
 printf '  %s\n' "$install_command"

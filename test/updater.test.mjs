@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-const officialOrigin = 'https://github.com/XiaoNetwork-Astral/lsps.git';
+const officialOrigin = 'https://github.com/XiaoNetwork-Astral/lspc.git';
 
 function git(cwd, args) {
   const result = spawnSync(
@@ -33,7 +33,7 @@ function git(cwd, args) {
 }
 
 function profile(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lsps-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lspc-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
   const checkout = path.join(root, 'checkout');
   const remote = path.join(root, 'remote.git');
@@ -48,13 +48,13 @@ function writePackage(checkout, version) {
     path.join(checkout, 'package.json'),
     `${JSON.stringify(
       {
-        name: 'lsps',
+        name: 'lspc',
         version,
         private: true,
         type: 'module',
         repository: { url: `git+${officialOrigin}` },
         engines: { node: '>=22' },
-        bin: { lsps: 'bin/lsps.mjs' },
+        bin: { lspc: 'bin/lspc.mjs' },
       },
       null,
       2,
@@ -68,7 +68,7 @@ function commitVersion(checkout, version) {
   git(checkout, ['commit', '-m', version]);
 }
 
-// A throwaway checkout shaped like a real lsps install, plus a bare Git
+// A throwaway checkout shaped like a real lspc install, plus a bare Git
 // repository that stands in for the official remote. `url.<bare>.insteadOf`
 // makes Git read that local repository even though origin uses the official
 // https URL, so the updater sees the official origin and still stays offline.
@@ -117,16 +117,16 @@ function runUpdateCli(fixture, args) {
     ...process.env,
     HOME: fixture.home,
     USERPROFILE: fixture.home,
-    LSPS_HOME: path.join(fixture.home, '.lsps'),
-    LSPS_INSTALLER_SKIP_SYSTEM: '1',
-    LSPS_UPDATE_TAG: 'v0.2.0',
+    LSPC_HOME: path.join(fixture.home, '.lspc'),
+    LSPC_INSTALLER_SKIP_SYSTEM: '1',
+    LSPC_UPDATE_TAG: 'v0.2.0',
     npm_config_prefix: path.join(fixture.home, 'npm-prefix'),
     NPM_CONFIG_PREFIX: path.join(fixture.home, 'npm-prefix'),
     NO_COLOR: '1',
     TERM: 'dumb',
   };
 
-  return spawnSync(process.execPath, [path.join(fixture.checkout, 'bin', 'lsps.mjs'), ...args], {
+  return spawnSync(process.execPath, [path.join(fixture.checkout, 'bin', 'lspc.mjs'), ...args], {
     cwd: fixture.checkout,
     encoding: 'utf8',
     timeout: 120000,
@@ -143,8 +143,8 @@ test('update --check reports the current and latest releases without changing th
 
   const result = runUpdateCli(fixture, ['update', '--check']);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /lsps 0\.1\.0; latest release v0\.2\.0/);
-  assert.match(result.stdout, /run "lsps update" to install it/);
+  assert.match(result.stdout, /lspc 0\.1\.0; latest release v0\.2\.0/);
+  assert.match(result.stdout, /run "lspc update" to install it/);
   assert.equal(versionOf(fixture.checkout), '0.1.0');
 });
 
@@ -153,7 +153,7 @@ test('update fast-forwards a clean checkout to the newest release tag', (t) => {
 
   const result = runUpdateCli(fixture, ['update']);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /updated lsps 0\.1\.0 → 0\.2\.0/);
+  assert.match(result.stdout, /updated lspc 0\.1\.0 → 0\.2\.0/);
   assert.equal(versionOf(fixture.checkout), '0.2.0');
   assert.equal(
     git(fixture.checkout, ['rev-parse', 'HEAD']),

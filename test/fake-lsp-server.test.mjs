@@ -38,7 +38,7 @@ function readTrace(tracePath) {
 }
 
 async function startServer(t, config = {}) {
-  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'lsps-'));
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'lspc-'));
   const configPath = path.join(dir, 'config.json');
   const tracePath = path.join(dir, 'trace.jsonl');
   await fsp.writeFile(configPath, JSON.stringify(config), 'utf8');
@@ -46,7 +46,7 @@ async function startServer(t, config = {}) {
   let stderr = '';
   const child = spawn(process.execPath, [fakeServerPath], {
     cwd: dir,
-    env: { ...process.env, LSPS_FAKE_CONFIG: configPath, LSPS_FAKE_TRACE: tracePath },
+    env: { ...process.env, LSPC_FAKE_CONFIG: configPath, LSPC_FAKE_TRACE: tracePath },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
   });

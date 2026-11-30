@@ -16,10 +16,10 @@ import { fileURLToPath } from 'node:url';
 
 import { COMMANDS, commandHelp, parse, rootHelp } from '../lib/cli.mjs';
 import { isTrusted } from '../lib/config.mjs';
-import { LspsError } from '../lib/errors.mjs';
+import { LspcError } from '../lib/errors.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BIN = path.join(ROOT, 'bin', 'lsps.mjs');
+const BIN = path.join(ROOT, 'bin', 'lspc.mjs');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
 function runCli(args, { env = process.env, cwd = ROOT, timeoutMs = 20_000 } = {}) {
@@ -42,7 +42,7 @@ function runCli(args, { env = process.env, cwd = ROOT, timeoutMs = 20_000 } = {}
     });
     const timer = setTimeout(() => {
       child.kill();
-      reject(new Error(`lsps ${args.join(' ')} timed out\nstdout: ${stdout}\nstderr: ${stderr}`));
+      reject(new Error(`lspc ${args.join(' ')} timed out\nstdout: ${stdout}\nstderr: ${stderr}`));
     }, timeoutMs);
     child.on('error', (error) => {
       clearTimeout(timer);
@@ -57,7 +57,7 @@ function runCli(args, { env = process.env, cwd = ROOT, timeoutMs = 20_000 } = {}
 
 function assertUsage(callback, pattern) {
   assert.throws(callback, (error) => {
-    assert.equal(error instanceof LspsError, true);
+    assert.equal(error instanceof LspcError, true);
     assert.equal(error.code, 'USAGE');
     assert.match(error.message, pattern);
     return true;
@@ -184,7 +184,7 @@ test('command help describes every command and aliases', () => {
   for (const command of COMMANDS) {
     const help = commandHelp(command.name);
     assert.match(help, new RegExp(`^Usage: `, 'm'));
-    assert.match(help, new RegExp(`lsps ${command.name}`));
+    assert.match(help, new RegExp(`lspc ${command.name}`));
     for (const line of help.split('\n')) assert.ok(line.length <= 100, line);
   }
   assert.equal(commandHelp('def'), commandHelp('definition'));
@@ -224,17 +224,17 @@ test('a usage error prints the hint and exits with code 1', async () => {
   assert.equal(result.code, 1);
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /^error: USAGE: unknown command "definiton"/m);
-  assert.match(result.stderr, /run "lsps help" for usage\n$/);
+  assert.match(result.stderr, /run "lspc help" for usage\n$/);
 });
 
 test('trust records the project config and revoke removes it', async (t) => {
-  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'lsps-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'lspc-')));
   const home = path.join(root, 'home');
   const project = path.join(root, 'project');
   fs.mkdirSync(project, { recursive: true });
-  const config = path.join(project, '.lsps.json');
+  const config = path.join(project, '.lspc.json');
   fs.writeFileSync(config, '{"servers":{}}\n');
-  const env = { ...process.env, LSPS_HOME: home };
+  const env = { ...process.env, LSPC_HOME: home };
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
   const trusted = await runCli(['trust', '--cwd', project], { env });
@@ -249,15 +249,15 @@ test('trust records the project config and revoke removes it', async (t) => {
 });
 
 test('trust without a project config is a usage error', async (t) => {
-  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'lsps-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'lspc-')));
   const home = path.join(root, 'home');
   const project = path.join(root, 'project');
   fs.mkdirSync(project, { recursive: true });
-  const env = { ...process.env, LSPS_HOME: home };
+  const env = { ...process.env, LSPC_HOME: home };
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
   const result = await runCli(['trust', '--cwd', project], { env });
 
   assert.equal(result.code, 1);
-  assert.match(result.stderr, /^error: USAGE: no \.lsps\.json in /m);
+  assert.match(result.stderr, /^error: USAGE: no \.lspc\.json in /m);
 });

@@ -24,7 +24,7 @@ import {
 } from '../lib/format.mjs';
 
 // A stable fake project root that works on both Windows and POSIX.
-const CWD = path.resolve(path.sep, 'lsps-format-test');
+const CWD = path.resolve(path.sep, 'lspc-format-test');
 
 function file(...parts) {
   return path.join(CWD, ...parts);
@@ -440,13 +440,13 @@ test('appends deduplicated notes after the result lines', () => {
   assert.equal(renderOutput([], ['only']), 'note: only\n');
 });
 
-test('renders an LspsError with indented details', () => {
+test('renders an LspcError with indented details', () => {
   assert.equal(
     formatError({
       code: 'NO_SERVER',
       message: 'nothing applies',
-      details: ['install a server', 'run lsps servers'],
+      details: ['install a server', 'run lspc servers'],
     }),
-    'error: NO_SERVER: nothing applies\n  install a server\n  run lsps servers\n',
+    'error: NO_SERVER: nothing applies\n  install a server\n  run lspc servers\n',
   );
 });

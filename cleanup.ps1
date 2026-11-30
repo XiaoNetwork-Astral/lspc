@@ -1,9 +1,9 @@
-# lsps cleanup for Windows PowerShell 5.1 and PowerShell 7.
+# lspc cleanup for Windows PowerShell 5.1 and PowerShell 7.
 # This file is intentionally ASCII-only, like installer.ps1.
 #
-# Standalone: no Node.js and no checkout are required. It removes the lsps
+# Standalone: no Node.js and no checkout are required. It removes the lspc
 # launchers and global link plus skill folders whose SKILL.md frontmatter name
-# is lsps, then leaves everything else alone.
+# is lspc, then leaves everything else alone.
 #
 # Usage:
 #   .\cleanup.ps1 -h | --help
@@ -12,7 +12,7 @@
 # the step markers into '?'. UTF-8 output also matches installer.ps1.
 try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {}
 
-$InstallCommand = 'irm https://github.com/XiaoNetwork-Astral/lsps/releases/latest/download/installer.ps1 | iex'
+$InstallCommand = 'irm https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.ps1 | iex'
 $UsageHint = 'Usage: cleanup.ps1 [-h | --help]'
 
 function Write-Step {
@@ -38,24 +38,24 @@ function Fail {
 
 function Show-Help {
     Write-Output @'
-lsps cleanup (Windows)
+lspc cleanup (Windows)
 
-Remove the lsps launchers, the global npm link, and this project's skill
+Remove the lspc launchers, the global npm link, and this project's skill
 folders. No Node.js and no checkout are required.
 
 Usage:
   cleanup.ps1 -h | --help
 
 What it removes:
-  - lsps found on PATH or in the global npm prefix, after confirming it
-    launches lsps bin/lsps.mjs. When npm owns the link, npm uninstall -g lsps
+  - lspc found on PATH or in the global npm prefix, after confirming it
+    launches lspc bin/lspc.mjs. When npm owns the link, npm uninstall -g lspc
     is used; otherwise the confirmed launcher files and package link are
     deleted directly.
   - Directories in ~/.claude/skills and ~/.agents/skills whose SKILL.md
-    frontmatter name is lsps. Every removed skill folder is backed up under
-    ~/.lsps/backups first.
+    frontmatter name is lspc. Every removed skill folder is backed up under
+    ~/.lspc/backups first.
 
-~/.lsps is left in place for you to delete, and other skills, other harness
+~/.lspc is left in place for you to delete, and other skills, other harness
 directories, and unrelated commands are left alone. Finish by running the
 installer.
 '@
@@ -76,12 +76,12 @@ if ($arguments.Count -gt 0) {
     Fail "Unknown argument: $($arguments[0])" $UsageHint
 }
 
-Write-Output 'lsps cleanup'
+Write-Output 'lspc cleanup'
 
 # Windows PowerShell 5.1 derives $HOME from HOMEDRIVE+HOMEPATH, not USERPROFILE.
 $HomeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
 if ([string]::IsNullOrWhiteSpace($HomeDir)) { Fail 'Cannot determine the user home directory' 'Set the USERPROFILE environment variable and retry' }
-$stateDir = Join-Path $HomeDir '.lsps'
+$stateDir = Join-Path $HomeDir '.lspc'
 $backupDir = Join-Path $stateDir 'backups'
 $script:removed = 0
 $script:kept = 0
@@ -109,7 +109,7 @@ function Get-FrontMatterName {
     return ''
 }
 
-function Test-LspsPackage {
+function Test-LspcPackage {
     param([string]$Dir)
     if ([string]::IsNullOrWhiteSpace($Dir)) { return $false }
     if (-not (Test-Path -LiteralPath $Dir)) { return $false }
@@ -117,7 +117,7 @@ function Test-LspsPackage {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $false }
     try { $package = Get-Content -LiteralPath $file -Raw -ErrorAction Stop | ConvertFrom-Json }
     catch { return $false }
-    return ($null -ne $package -and $package.name -eq 'lsps')
+    return ($null -ne $package -and $package.name -eq 'lspc')
 }
 
 function Test-OurShim {
@@ -129,16 +129,16 @@ function Test-OurShim {
         if ($target -is [array]) { $target = [string]$target[0] }
         $target = [string]$target
         if ([string]::IsNullOrWhiteSpace($target)) { return $false }
-        if ($target -match 'lsps[\\/]+bin[\\/]+lsps\.mjs') { return $true }
-        if ($target -match 'bin[\\/]+lsps\.mjs$') {
+        if ($target -match 'lspc[\\/]+bin[\\/]+lspc\.mjs') { return $true }
+        if ($target -match 'bin[\\/]+lspc\.mjs$') {
             $root = Split-Path -Parent (Split-Path -Parent $target)
-            return (Test-LspsPackage $root)
+            return (Test-LspcPackage $root)
         }
         return $false
     }
     if ($item.PSIsContainer) { return $false }
     try { $text = Get-Content -LiteralPath $File -Raw -ErrorAction Stop } catch { return $false }
-    return ($text -match 'lsps[\\/]+bin[\\/]+lsps\.mjs')
+    return ($text -match 'lspc[\\/]+bin[\\/]+lspc\.mjs')
 }
 
 function Backup-Skill {
@@ -175,13 +175,13 @@ function Clean-SkillDirectory {
             $script:kept++
             continue
         }
-        if ((Get-FrontMatterName $entry.FullName) -eq 'lsps') {
+        if ((Get-FrontMatterName $entry.FullName) -eq 'lspc') {
             $destination = Backup-Skill $entry.FullName "cleanup-$Label-$name"
             Remove-Item -LiteralPath $entry.FullName -Recurse -Force
             Write-Step 'ok' "Removed $Label skill $name" "backup: $destination"
             $script:removed++
         } else {
-            Write-Step 'warn' "Kept $Label skill $name" 'SKILL.md name is not lsps'
+            Write-Step 'warn' "Kept $Label skill $name" 'SKILL.md name is not lspc'
             $script:kept++
         }
     }
@@ -217,7 +217,7 @@ function Get-NpmPrefix {
 $npmPrefix = Get-NpmPrefix
 $packagePaths = @()
 if (-not [string]::IsNullOrWhiteSpace($npmPrefix)) {
-    foreach ($relative in @('node_modules\lsps', 'lib\node_modules\lsps')) {
+    foreach ($relative in @('node_modules\lspc', 'lib\node_modules\lspc')) {
         $packagePaths += (Join-Path $npmPrefix $relative)
     }
 }
@@ -225,19 +225,19 @@ if (-not [string]::IsNullOrWhiteSpace($npmPrefix)) {
 # When npm owns the global package, let npm remove the link and its launchers
 # together. Confirmed leftovers are still deleted directly below.
 foreach ($packagePath in $packagePaths) {
-    if (-not (Test-LspsPackage $packagePath)) { continue }
+    if (-not (Test-LspcPackage $packagePath)) { continue }
     if ($null -ne $npmCommand) {
-        & $npmCommand.Source uninstall -g lsps --ignore-scripts --no-fund --no-audit 2>$null | Out-Null
-        if (Test-LspsPackage $packagePath) {
-            & $npmCommand.Source unlink -g lsps --ignore-scripts --no-fund --no-audit 2>$null | Out-Null
+        & $npmCommand.Source uninstall -g lspc --ignore-scripts --no-fund --no-audit 2>$null | Out-Null
+        if (Test-LspcPackage $packagePath) {
+            & $npmCommand.Source unlink -g lspc --ignore-scripts --no-fund --no-audit 2>$null | Out-Null
         }
     }
 }
 
 foreach ($packagePath in $packagePaths) {
-    if (-not (Test-LspsPackage $packagePath)) { continue }
+    if (-not (Test-LspcPackage $packagePath)) { continue }
     Remove-Item -LiteralPath $packagePath -Recurse -Force
-    Write-Step 'ok' 'Removed the global lsps link' $packagePath
+    Write-Step 'ok' 'Removed the global lspc link' $packagePath
     $script:removed++
 }
 
@@ -256,13 +256,13 @@ function Scan-Shim {
         Write-Step 'ok' "Removed launcher $($item.Name)" $File
         $script:removed++
     } else {
-        Write-Step 'warn' "Kept launcher $($item.Name)" "not an lsps launcher: $File"
+        Write-Step 'warn' "Kept launcher $($item.Name)" "not an lspc launcher: $File"
         $script:kept++
     }
 }
 
 $launcherFound = $false
-$commands = @(Get-Command lsps -All -ErrorAction SilentlyContinue | Where-Object {
+$commands = @(Get-Command lspc -All -ErrorAction SilentlyContinue | Where-Object {
     $_.CommandType -eq 'Application' -or $_.CommandType -eq 'ExternalScript'
 })
 foreach ($command in $commands) {
@@ -274,10 +274,10 @@ foreach ($command in $commands) {
 }
 if (-not [string]::IsNullOrWhiteSpace($npmPrefix)) {
     foreach ($candidate in @(
-        (Join-Path $npmPrefix 'lsps'),
-        (Join-Path $npmPrefix 'lsps.cmd'),
-        (Join-Path $npmPrefix 'lsps.ps1'),
-        (Join-Path (Join-Path $npmPrefix 'bin') 'lsps')
+        (Join-Path $npmPrefix 'lspc'),
+        (Join-Path $npmPrefix 'lspc.cmd'),
+        (Join-Path $npmPrefix 'lspc.ps1'),
+        (Join-Path (Join-Path $npmPrefix 'bin') 'lspc')
     )) {
         $item = Get-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue
         if ($null -ne $item -and -not $item.PSIsContainer) {
@@ -287,7 +287,7 @@ if (-not [string]::IsNullOrWhiteSpace($npmPrefix)) {
     }
 }
 if (-not $launcherFound) {
-    Write-Step 'warn' 'No lsps launcher found on PATH or in the npm prefix'
+    Write-Step 'warn' 'No lspc launcher found on PATH or in the npm prefix'
 }
 
 # ---------------------------------------------------------------------------
@@ -303,7 +303,7 @@ if ($script:removed -eq 0) {
 if ($script:kept -gt 0) {
     Write-Step 'warn' "Kept $($script:kept) item(s); the reasons are listed above"
 }
-Write-Step 'warn' 'Left ~/.lsps in place; delete it yourself when you no longer need it'
+Write-Step 'warn' 'Left ~/.lspc in place; delete it yourself when you no longer need it'
 Write-Output ''
-Write-Output 'Next: install lsps:'
+Write-Output 'Next: install lspc:'
 Write-Output "  $InstallCommand"

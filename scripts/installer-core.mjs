@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Cross-platform installer core for LSPS.
+ * Cross-platform installer core for LSPC.
  *
  * This module owns the install layout: the Git checkout is the install root
  * (linked with `npm link`), while the host skills, ownership manifests, and
- * install record live under `~/.lsps`. It imports dependency-free modules only,
+ * install record live under `~/.lspc`. It imports dependency-free modules only,
  * so it runs before anything is installed and never needs the network.
  *
  * Commands: install, upgrade, uninstall, sync. The thin `installer.sh` /
@@ -18,7 +18,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { lspsHome } from '../lib/config.mjs';
+import { lspcHome } from '../lib/config.mjs';
 import { stopDaemon } from '../lib/ipc.mjs';
 
 const scriptFile = fileURLToPath(import.meta.url);
@@ -28,7 +28,7 @@ const packageFile = path.join(checkoutRoot, 'package.json');
 const skillsRoot = path.join(checkoutRoot, 'skill');
 const presetFile = path.join(scriptDir, 'host-presets.json');
 const home = os.homedir();
-const stateDir = path.join(home, '.lsps');
+const stateDir = path.join(home, '.lspc');
 const manifestsDir = path.join(stateDir, 'manifests');
 const backupDir = path.join(stateDir, 'backups');
 const installRecordFile = path.join(stateDir, 'install.json');
@@ -39,9 +39,9 @@ const versionPattern = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-
 
 // Tests redirect HOME/USERPROFILE and must never run npm or touch the network.
 // The seam skips npm link, the global command checks, and daemon probing.
-const skipSystem = process.env.LSPS_INSTALLER_SKIP_SYSTEM === '1';
+const skipSystem = process.env.LSPC_INSTALLER_SKIP_SYSTEM === '1';
 // Test-only seam: use an already fetched local tag instead of querying GitHub.
-const tagOverride = process.env.LSPS_INSTALLER_TAG;
+const tagOverride = process.env.LSPC_INSTALLER_TAG;
 
 const color = !process.env.NO_COLOR && process.stdout.isTTY && process.env.TERM !== 'dumb';
 const paint = (code, text) => (color ? `\x1b[${code}m${text}\x1b[0m` : String(text));
@@ -86,17 +86,17 @@ function readPackage() {
   } catch (error) {
     fail(
       `Cannot read ${packageFile}: ${error.message}`,
-      'Run the installer from an lsps checkout (git clone https://github.com/XiaoNetwork-Astral/lsps.git)',
+      'Run the installer from an lspc checkout (git clone https://github.com/XiaoNetwork-Astral/lspc.git)',
     );
   }
 
-  if (pkg?.name !== 'lsps')
+  if (pkg?.name !== 'lspc')
     fail(
-      `Not an lsps checkout: ${checkoutRoot}`,
+      `Not an lspc checkout: ${checkoutRoot}`,
       'Clone the official repository and run scripts/installer-core.mjs from inside it',
     );
   if (!parseVersion(pkg.version))
-    fail('package.json has an invalid version', 'Update the checkout to a published lsps release');
+    fail('package.json has an invalid version', 'Update the checkout to a published lspc release');
 
   return pkg;
 }
@@ -821,8 +821,8 @@ function npmPrefix() {
 
 function globalLinkPaths(prefix) {
   return [
-    path.join(prefix, 'node_modules', 'lsps'),
-    path.join(prefix, 'lib', 'node_modules', 'lsps'),
+    path.join(prefix, 'node_modules', 'lspc'),
+    path.join(prefix, 'lib', 'node_modules', 'lspc'),
   ];
 }
 
@@ -889,9 +889,9 @@ function findOnPath(name) {
 }
 
 function verifyCommand(prefix, version) {
-  const shim = launcherPath(prefix, 'lsps');
+  const shim = launcherPath(prefix, 'lspc');
   if (!fs.existsSync(shim)) {
-    fail('Missing the global lsps launcher', `cd "${checkoutRoot}" && npm link`);
+    fail('Missing the global lspc launcher', `cd "${checkoutRoot}" && npm link`);
   }
 
   const result = runShim(shim, ['--version'], { timeoutMs: 60000 });
@@ -902,15 +902,15 @@ function verifyCommand(prefix, version) {
       .filter(Boolean)
       .pop() || '';
   if (result.error || result.status !== 0 || reported !== version) {
-    step('!', 'lsps does not resolve to this checkout', `reported ${reported || 'nothing'}`);
-    step('!', 'lsps PATH fix', pathHint(prefix));
+    step('!', 'lspc does not resolve to this checkout', `reported ${reported || 'nothing'}`);
+    step('!', 'lspc PATH fix', pathHint(prefix));
     return;
   }
 
-  step('✓', `lsps: ${shim}`);
-  const onPath = findOnPath('lsps');
+  step('✓', `lspc: ${shim}`);
+  const onPath = findOnPath('lspc');
   if (!samePath(onPath, shim)) {
-    step('!', 'lsps on PATH points to another installation', pathHint(prefix));
+    step('!', 'lspc on PATH points to another installation', pathHint(prefix));
   }
 }
 
@@ -920,15 +920,15 @@ function ensureLink(version) {
   if (!prefix) return;
 
   const existing = existingGlobalLink(prefix);
-  if (samePath(linkTarget(existing), checkoutRoot) && fs.existsSync(launcherPath(prefix, 'lsps'))) {
-    step('✓', 'lsps already linked to this checkout');
+  if (samePath(linkTarget(existing), checkoutRoot) && fs.existsSync(launcherPath(prefix, 'lspc'))) {
+    step('✓', 'lspc already linked to this checkout');
     verifyCommand(prefix, version);
     return;
   }
 
   if (existing) {
-    step('!', 'Replacing the global lsps link', `was ${existing}`);
-    runNpm(['unlink', '-g', 'lsps', '--ignore-scripts', '--no-fund', '--no-audit'], {
+    step('!', 'Replacing the global lspc link', `was ${existing}`);
+    runNpm(['unlink', '-g', 'lspc', '--ignore-scripts', '--no-fund', '--no-audit'], {
       timeoutMs: 120000,
       allowFailure: true,
     });
@@ -950,7 +950,7 @@ function ensureLink(version) {
     fail('npm link did not create the expected global link', `cd "${checkoutRoot}" && npm link`);
   }
 
-  step('✓', 'Linked the lsps command to this checkout', 'keep this directory in place');
+  step('✓', 'Linked the lspc command to this checkout', 'keep this directory in place');
   verifyCommand(prefix, version);
 }
 
@@ -961,14 +961,14 @@ function removeGlobalLink() {
   } catch (error) {
     step(
       '!',
-      'Cannot read the npm global prefix; the lsps command was left in place',
+      'Cannot read the npm global prefix; the lspc command was left in place',
       error.message,
     );
     return;
   }
 
   if (!prefix) {
-    step('!', 'System steps skipped; the global lsps link was left unchanged');
+    step('!', 'System steps skipped; the global lspc link was left unchanged');
     return;
   }
 
@@ -978,16 +978,16 @@ function removeGlobalLink() {
       fs.rmSync(link, { recursive: true, force: true });
     } else {
       const result = runNpm(
-        ['unlink', '-g', 'lsps', '--ignore-scripts', '--no-fund', '--no-audit'],
+        ['unlink', '-g', 'lspc', '--ignore-scripts', '--no-fund', '--no-audit'],
         {
           timeoutMs: 120000,
           allowFailure: true,
         },
       );
-      if (result.status !== 0) fail('npm unlink failed', 'npm unlink -g lsps');
+      if (result.status !== 0) fail('npm unlink failed', 'npm unlink -g lspc');
     }
 
-    step('✓', 'Removed the global lsps command');
+    step('✓', 'Removed the global lspc command');
   } else {
     step('✓', 'No global link to this checkout; left other installations alone');
   }
@@ -1109,7 +1109,7 @@ async function latestReleaseTag(official) {
   try {
     const response = await fetch(`https://api.github.com/repos/${official}/releases/latest`, {
       signal: controller.signal,
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'lsps-installer' },
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'lspc-installer' },
     });
 
     if (response.ok) {
@@ -1141,7 +1141,7 @@ async function latestReleaseTag(official) {
   }
 
   fail(
-    'Cannot determine the latest lsps release',
+    'Cannot determine the latest lspc release',
     'Check network access, then retry; or update the checkout manually with git',
   );
 }
@@ -1177,7 +1177,7 @@ function applyLocalUpgrade(tag, target) {
 
   const taggedVersion = parseVersion(tagged.version);
   if (
-    tagged.name !== 'lsps' ||
+    tagged.name !== 'lspc' ||
     !taggedVersion ||
     compareVersions(
       `${taggedVersion.major}.${taggedVersion.minor}.${taggedVersion.patch}`,
@@ -1185,7 +1185,7 @@ function applyLocalUpgrade(tag, target) {
     ) !== 0
   ) {
     fail(
-      'Release package name or version does not match the requested lsps release',
+      'Release package name or version does not match the requested lspc release',
       `git -C "${checkoutRoot}" show ${tag}:package.json`,
     );
   }
@@ -1209,7 +1209,7 @@ function printHelp() {
     version = JSON.parse(fs.readFileSync(packageFile, 'utf8')).version || version;
   } catch {}
 
-  process.stdout.write(`${bold(`lsps installer ${version}`)}
+  process.stdout.write(`${bold(`lspc installer ${version}`)}
 
 Usage:
   node scripts/installer-core.mjs <command> [options]
@@ -1223,7 +1223,7 @@ Commands:
 Options:
   --target <claude|codex|other>  Host to install or uninstall (repeatable, case-insensitive)
   --skills <DIR>                 Absolute skills directory, only with --target other
-  --all                          Uninstall every host, the lsps command and the install record
+  --all                          Uninstall every host, the lspc command and the install record
   -h, --help                     Show this help
 
 Next: node scripts/installer-core.mjs install --target claude
@@ -1235,7 +1235,7 @@ function summary(hosts) {
 
   if (hosts.length) {
     process.stdout.write(
-      `${bold('Next:')} run lsps --help; lsps update keeps the checkout current.\n`,
+      `${bold('Next:')} run lspc --help; lspc update keeps the checkout current.\n`,
     );
     process.stdout.write(dim('Reopen the host session if the new skill does not appear.\n'));
   } else {
@@ -1265,7 +1265,7 @@ function checkNode(pkg) {
 
 function installHosts(hosts) {
   if (!hosts.length) {
-    step('!', 'No host detected; installed the lsps command only', 'add a host with --target');
+    step('!', 'No host detected; installed the lspc command only', 'add a host with --target');
     return;
   }
   syncHosts(hosts);
@@ -1273,7 +1273,7 @@ function installHosts(hosts) {
 
 async function installCommand({ targets, skillsDir }) {
   const pkg = readPackage();
-  process.stdout.write(`${bold(`lsps ${pkg.version}`)}\n${dim(`Checkout: ${checkoutRoot}`)}\n`);
+  process.stdout.write(`${bold(`lspc ${pkg.version}`)}\n${dim(`Checkout: ${checkoutRoot}`)}\n`);
 
   checkNode(pkg);
 
@@ -1295,7 +1295,7 @@ async function installCommand({ targets, skillsDir }) {
 async function upgradeCommand({ targets, skillsDir }) {
   let pkg = readPackage();
   const from = pkg.version;
-  process.stdout.write(`${bold(`lsps ${from}`)}\n${dim(`Checkout: ${checkoutRoot}`)}\n`);
+  process.stdout.write(`${bold(`lspc ${from}`)}\n${dim(`Checkout: ${checkoutRoot}`)}\n`);
 
   const official = officialRepository(pkg);
   const { hosts, notices } = chooseHosts({ targets, skillsDir });
@@ -1342,24 +1342,24 @@ async function upgradeCommand({ targets, skillsDir }) {
 async function stopRunningDaemon() {
   let outcome;
   try {
-    outcome = await stopDaemon({ home: lspsHome() });
+    outcome = await stopDaemon({ home: lspcHome() });
   } catch (error) {
-    step('!', 'Could not stop the lsps daemon', error?.message ?? String(error));
+    step('!', 'Could not stop the lspc daemon', error?.message ?? String(error));
     return;
   }
 
   if (!outcome.running) {
-    step('✓', 'lsps daemon is not running');
+    step('✓', 'lspc daemon is not running');
   } else if (outcome.exited) {
-    step('✓', `Stopped the lsps daemon (pid ${outcome.pid})`);
+    step('✓', `Stopped the lspc daemon (pid ${outcome.pid})`);
   } else {
-    step('!', `lsps daemon (pid ${outcome.pid}) did not exit in time`);
+    step('!', `lspc daemon (pid ${outcome.pid}) did not exit in time`);
   }
 }
 
 async function uninstallCommand({ targets, all, skillsDir }) {
   const pkg = readPackage();
-  process.stdout.write(`${bold(`lsps ${pkg.version}`)}\n${dim(`Checkout: ${checkoutRoot}`)}\n`);
+  process.stdout.write(`${bold(`lspc ${pkg.version}`)}\n${dim(`Checkout: ${checkoutRoot}`)}\n`);
 
   if (!all && !targets.length) {
     fail('Specify a host to uninstall or use --all', `node "${scriptFile}" uninstall --all`);
@@ -1454,10 +1454,10 @@ async function uninstallCommand({ targets, all, skillsDir }) {
     for (const name of plan.skills) {
       const destination = path.join(plan.root, name);
       if (!fs.existsSync(destination)) continue;
-      if (skillFrontMatterName(destination) !== 'lsps') {
+      if (skillFrontMatterName(destination) !== 'lspc') {
         step(
           '!',
-          `Kept ${hostLabel(plan.target)} skill ${name}; its SKILL.md name is not "lsps"`,
+          `Kept ${hostLabel(plan.target)} skill ${name}; its SKILL.md name is not "lspc"`,
           destination,
         );
         continue;
@@ -1489,7 +1489,7 @@ async function uninstallCommand({ targets, all, skillsDir }) {
   });
 
   if (remaining.length && !all) {
-    step('!', 'Another host is still installed; keeping the lsps command and the install record');
+    step('!', 'Another host is still installed; keeping the lspc command and the install record');
   } else {
     removeGlobalLink();
 
@@ -1499,7 +1499,7 @@ async function uninstallCommand({ targets, all, skillsDir }) {
     }
   }
 
-  step('✓', 'The checkout and LSPS_HOME contents are preserved', lspsHome());
+  step('✓', 'The checkout and LSPC_HOME contents are preserved', lspcHome());
   process.stdout.write(
     dim(`Checkout kept at ${checkoutRoot}; delete it when you no longer need it.\n`),
   );
@@ -1508,7 +1508,7 @@ async function uninstallCommand({ targets, all, skillsDir }) {
 
 async function syncCommand() {
   const pkg = readPackage();
-  process.stdout.write(`${bold(`lsps ${pkg.version}`)}\n${dim(`Checkout: ${checkoutRoot}`)}\n`);
+  process.stdout.write(`${bold(`lspc ${pkg.version}`)}\n${dim(`Checkout: ${checkoutRoot}`)}\n`);
 
   const records = readHostRecords();
   if (!records.length) {

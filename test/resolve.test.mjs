@@ -19,7 +19,7 @@ import {
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-function temporaryDirectory(t, prefix = 'lsps-resolve-') {
+function temporaryDirectory(t, prefix = 'lspc-resolve-') {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   return directory;
@@ -298,7 +298,7 @@ test('findRoot falls back to the file directory when the file is outside the bou
   writeFile(file, '');
 
   const result = findRoot(file, {
-    markers: ['lsps-marker-that-does-not-exist-anywhere'],
+    markers: ['lspc-marker-that-does-not-exist-anywhere'],
     boundary: project,
     platform: process.platform,
   });

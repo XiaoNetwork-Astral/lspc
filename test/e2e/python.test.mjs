@@ -1,5 +1,5 @@
 /**
- * End-to-end tests for the pyright catalog entry, driving the real `lsps` CLI
+ * End-to-end tests for the pyright catalog entry, driving the real `lspc` CLI
  * against the repository's pyright-langserver. The fixture is a two-module
  * package with a class hierarchy; diagnostics are checked after editing a file
  * in both directions so a stale result cannot pass.

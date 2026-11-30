@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const BIN = path.join(ROOT, 'bin', 'lsps.mjs');
+export const BIN = path.join(ROOT, 'bin', 'lspc.mjs');
 export const FIXTURES = path.join(ROOT, 'test', 'fixtures', 'e2e');
 
 const LOCAL_BIN = path.join(ROOT, 'node_modules', '.bin');
@@ -22,8 +22,8 @@ const LOCAL_BIN = path.join(ROOT, 'node_modules', '.bin');
 export function environment(home) {
   return {
     ...process.env,
-    LSPS_HOME: home,
-    LSPS_IDLE_TIMEOUT: '300',
+    LSPC_HOME: home,
+    LSPC_IDLE_TIMEOUT: '300',
     PATH: `${LOCAL_BIN}${path.delimiter}${process.env.PATH ?? ''}`,
   };
 }
@@ -40,7 +40,7 @@ export function missingServer(command) {
   );
 }
 
-/** Runs `bin/lsps.mjs` and collects its output without ever waiting forever. */
+/** Runs `bin/lspc.mjs` and collects its output without ever waiting forever. */
 export function runCli(args, { env, cwd, timeoutMs = 60_000 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [BIN, ...args], {
@@ -62,7 +62,7 @@ export function runCli(args, { env, cwd, timeoutMs = 60_000 } = {}) {
     const timer = setTimeout(() => {
       child.kill();
       reject(
-        new Error(`lsps ${args.join(' ')} timed out after ${timeoutMs} ms\n${stdout}${stderr}`),
+        new Error(`lspc ${args.join(' ')} timed out after ${timeoutMs} ms\n${stdout}${stderr}`),
       );
     }, timeoutMs);
     child.on('error', (error) => {
@@ -77,11 +77,11 @@ export function runCli(args, { env, cwd, timeoutMs = 60_000 } = {}) {
 }
 
 /**
- * Creates a private LSPS_HOME and copies one fixture under `<root>/project`.
+ * Creates a private LSPC_HOME and copies one fixture under `<root>/project`.
  * The caller removes it with `removeWorkspace` after stopping the daemon.
  */
 export function createWorkspace(fixture) {
-  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'lsps-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'lspc-')));
   const home = path.join(root, 'home');
   const project = path.join(root, 'project');
   fs.mkdirSync(home, { recursive: true });
@@ -132,7 +132,7 @@ export function locate(project, relativeFile, snippet, occurrence = 1) {
   return { line, column, location: `${relativeFile}:${line}:${column}` };
 }
 
-/** Every `running ... pid N` line of `lsps servers --file`. */
+/** Every `running ... pid N` line of `lspc servers --file`. */
 export function instancePids(stdout) {
   const pids = [];
   for (const match of stdout.matchAll(/^\s+(?:running|exited|broken)\s+.*\bpid (\d+)\b/gm)) {

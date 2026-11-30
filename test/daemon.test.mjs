@@ -1,8 +1,8 @@
 /**
  * End-to-end tests for the CLI-to-daemon channel.
  *
- * These tests spawn `bin/lsps.mjs` as a child process with a private
- * LSPS_HOME, so each one gets its own endpoint, and run real language-server
+ * These tests spawn `bin/lspc.mjs` as a child process with a private
+ * LSPC_HOME, so each one gets its own endpoint, and run real language-server
  * traffic through `test/helpers/fake-lsp-server.mjs`.
  */
 
@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { endpointPath, connect } from '../lib/ipc.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BIN = path.join(ROOT, 'bin', 'lsps.mjs');
+const BIN = path.join(ROOT, 'bin', 'lspc.mjs');
 const FAKE_SERVER = path.join(ROOT, 'test', 'helpers', 'fake-lsp-server.mjs');
 const DAEMON_MODULE = pathToFileURL(path.join(ROOT, 'lib', 'daemon.mjs')).href;
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -56,7 +56,7 @@ function runCli(args, { env, cwd, timeoutMs = 40_000 }) {
     });
     const timer = setTimeout(() => {
       child.kill();
-      reject(new Error(`lsps ${args.join(' ')} timed out\nstdout: ${stdout}\nstderr: ${stderr}`));
+      reject(new Error(`lspc ${args.join(' ')} timed out\nstdout: ${stdout}\nstderr: ${stderr}`));
     }, timeoutMs);
     child.on('error', (error) => {
       clearTimeout(timer);
@@ -110,7 +110,7 @@ function isProcessAlive(pid) {
 }
 
 function createFixture(t, { idleSeconds = 30 } = {}) {
-  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'lsps-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'lspc-')));
   const home = path.join(root, 'home');
   const project = path.join(root, 'project');
   fs.mkdirSync(home, { recursive: true });
@@ -173,8 +173,8 @@ function createFixture(t, { idleSeconds = 30 } = {}) {
           args: [FAKE_SERVER],
           extensionToLanguage: { '.fake': 'fake' },
           env: {
-            LSPS_FAKE_CONFIG: fakeConfigFile,
-            LSPS_FAKE_TRACE: traceFile,
+            LSPC_FAKE_CONFIG: fakeConfigFile,
+            LSPC_FAKE_TRACE: traceFile,
           },
         },
       },
@@ -183,8 +183,8 @@ function createFixture(t, { idleSeconds = 30 } = {}) {
 
   const env = {
     ...process.env,
-    LSPS_HOME: home,
-    LSPS_IDLE_TIMEOUT: String(idleSeconds),
+    LSPC_HOME: home,
+    LSPC_IDLE_TIMEOUT: String(idleSeconds),
   };
 
   t.after(async () => {
@@ -350,7 +350,7 @@ test('stop reports that no daemon is running', async (t) => {
   const result = await runCli(['stop'], fixture);
 
   assert.equal(result.code, 0, result.stderr);
-  assert.equal(result.stdout, 'lsps daemon is not running\n');
+  assert.equal(result.stdout, 'lspc daemon is not running\n');
 });
 
 test('stop shuts a running daemon down and reports its pid', async (t) => {
@@ -362,12 +362,12 @@ test('stop shuts a running daemon down and reports its pid', async (t) => {
   const stopped = await runCli(['stop'], fixture);
 
   assert.equal(stopped.code, 0, stopped.stderr);
-  assert.equal(stopped.stdout, `stopped lsps daemon (pid ${pid})\n`);
+  assert.equal(stopped.stdout, `stopped lspc daemon (pid ${pid})\n`);
   assert.equal(await daemonIsGone(fixture.home), true);
 
   const again = await runCli(['stop'], fixture);
   assert.equal(again.code, 0, again.stderr);
-  assert.equal(again.stdout, 'lsps daemon is not running\n');
+  assert.equal(again.stdout, 'lspc daemon is not running\n');
 });
 
 test('trust notes that a running daemon needs a restart', async (t) => {
@@ -375,13 +375,13 @@ test('trust notes that a running daemon needs a restart', async (t) => {
   const started = await runCli(['servers'], fixture);
   assert.equal(started.code, 0, started.stderr);
 
-  const config = path.join(fixture.project, '.lsps.json');
+  const config = path.join(fixture.project, '.lspc.json');
   fs.writeFileSync(config, '{"servers":{}}\n');
   const result = await runCli(['trust', '--cwd', fixture.project], fixture);
 
   assert.equal(result.code, 0, result.stderr);
   assert.equal(
     result.stdout,
-    `trusted ${config}\nnote: run "lsps restart" so running servers pick it up\n`,
+    `trusted ${config}\nnote: run "lspc restart" so running servers pick it up\n`,
   );
 });

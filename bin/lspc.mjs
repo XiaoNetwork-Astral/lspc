@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The `lsps` command entry point.
+ * The `lspc` command entry point.
  *
  * This module owns the process boundary: it parses argv, runs the commands
  * that must not need a daemon (help, version, daemon, trust, stop),
@@ -13,9 +13,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { commandHelp, parse, rootHelp } from '../lib/cli.mjs';
-import { lspsHome, projectDirFor, revokeTrust, trustProjectConfig } from '../lib/config.mjs';
+import { lspcHome, projectDirFor, revokeTrust, trustProjectConfig } from '../lib/config.mjs';
 import { runDaemon } from '../lib/daemon.mjs';
-import { LspsError, exitCodeFor } from '../lib/errors.mjs';
+import { LspcError, exitCodeFor } from '../lib/errors.mjs';
 import { connect, endpointPath, ensureDaemon, stopDaemon } from '../lib/ipc.mjs';
 import { runUpdate } from '../lib/updater.mjs';
 
@@ -28,15 +28,15 @@ function effectiveCwd(options) {
 }
 
 function formatError(error) {
-  const code = error instanceof LspsError ? error.code : 'INTERNAL';
+  const code = error instanceof LspcError ? error.code : 'INTERNAL';
   const lines = [`error: ${code}: ${error?.message ?? String(error)}`];
   for (const detail of error?.details ?? []) lines.push(`  ${detail}`);
   return `${lines.join('\n')}\n`;
 }
 
 function daemonError(error, home) {
-  if (error instanceof LspsError && error.code === 'DAEMON_ERROR') return error;
-  return new LspsError('DAEMON_ERROR', error?.message ?? String(error), {
+  if (error instanceof LspcError && error.code === 'DAEMON_ERROR') return error;
+  return new LspcError('DAEMON_ERROR', error?.message ?? String(error), {
     details: [`log: ${path.join(home, 'logs', 'daemon.log')}`],
     cause: error,
   });
@@ -60,12 +60,12 @@ async function isDaemonRunning(home) {
 async function runTrust(options) {
   const cwd = effectiveCwd(options);
   const projectDir = projectDirFor(cwd, { explicit: options.project });
-  const file = path.join(projectDir, '.lsps.json');
+  const file = path.join(projectDir, '.lspc.json');
   if (!fs.existsSync(file)) {
-    throw new LspsError('USAGE', `no .lsps.json in ${projectDir}`);
+    throw new LspcError('USAGE', `no .lspc.json in ${projectDir}`);
   }
 
-  const home = lspsHome();
+  const home = lspcHome();
   if (options.revoke === true) {
     revokeTrust(file, { home });
     process.stdout.write(`trust revoked for ${file}\n`);
@@ -75,12 +75,12 @@ async function runTrust(options) {
   trustProjectConfig(file, { home });
   process.stdout.write(`trusted ${file}\n`);
   if (await isDaemonRunning(home)) {
-    process.stdout.write('note: run "lsps restart" so running servers pick it up\n');
+    process.stdout.write('note: run "lspc restart" so running servers pick it up\n');
   }
 }
 
 async function runStop() {
-  const home = lspsHome();
+  const home = lspcHome();
   let outcome;
   try {
     outcome = await stopDaemon({ home });
@@ -88,18 +88,18 @@ async function runStop() {
     throw daemonError(error, home);
   }
   if (!outcome.running) {
-    process.stdout.write('lsps daemon is not running\n');
+    process.stdout.write('lspc daemon is not running\n');
     return;
   }
   if (!outcome.exited) {
     throw daemonError(
-      new LspsError('DAEMON_ERROR', `lsps daemon (pid ${outcome.pid}) did not exit in time`, {
+      new LspcError('DAEMON_ERROR', `lspc daemon (pid ${outcome.pid}) did not exit in time`, {
         details: [`log: ${path.join(home, 'logs', 'daemon.log')}`],
       }),
       home,
     );
   }
-  process.stdout.write(`stopped lsps daemon (pid ${outcome.pid})\n`);
+  process.stdout.write(`stopped lspc daemon (pid ${outcome.pid})\n`);
 }
 
 // --- forwarding ------------------------------------------------------------
@@ -110,7 +110,7 @@ function forwardedOptions(options) {
 }
 
 async function runForward(parsed) {
-  const home = lspsHome();
+  const home = lspcHome();
   const cwd = effectiveCwd(parsed.options);
   const projectDir = projectDirFor(cwd, { explicit: parsed.options.project });
 
@@ -142,8 +142,8 @@ async function main() {
   try {
     parsed = parse(process.argv.slice(2));
   } catch (error) {
-    if (error instanceof LspsError && error.code === 'USAGE') {
-      process.stderr.write(`error: USAGE: ${error.message}\nrun "lsps help" for usage\n`);
+    if (error instanceof LspcError && error.code === 'USAGE') {
+      process.stderr.write(`error: USAGE: ${error.message}\nrun "lspc help" for usage\n`);
       process.exitCode = 1;
       return;
     }
@@ -180,5 +180,5 @@ async function main() {
 
 main().catch((error) => {
   process.stderr.write(formatError(error));
-  process.exitCode = exitCodeFor(error instanceof LspsError ? error.code : 'INTERNAL');
+  process.exitCode = exitCodeFor(error instanceof LspcError ? error.code : 'INTERNAL');
 });

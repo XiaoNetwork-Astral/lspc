@@ -9,19 +9,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { LspsError } from '../lib/errors.mjs';
+import { LspcError } from '../lib/errors.mjs';
 import { canonicalPath, pathKey } from '../lib/paths.mjs';
 import { BUILTIN_SERVERS } from '../lib/servers.mjs';
 import {
   isTrusted,
   loadConfig,
-  lspsHome,
+  lspcHome,
   projectDirFor,
   revokeTrust,
   trustProjectConfig,
 } from '../lib/config.mjs';
 
-function temporaryDirectory(t, prefix = 'lsps-config-') {
+function temporaryDirectory(t, prefix = 'lspc-config-') {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   return directory;
@@ -38,8 +38,8 @@ function writeJson(file, value) {
 
 function trees(t) {
   return {
-    home: temporaryDirectory(t, 'lsps-home-'),
-    project: temporaryDirectory(t, 'lsps-project-'),
+    home: temporaryDirectory(t, 'lspc-home-'),
+    project: temporaryDirectory(t, 'lspc-project-'),
   };
 }
 
@@ -62,20 +62,20 @@ function captureConfigError(run) {
 
 function assertConfigError(run, file, jsonPath, problem) {
   const error = captureConfigError(run);
-  assert.ok(error instanceof LspsError, `expected LspsError, got ${error}`);
+  assert.ok(error instanceof LspcError, `expected LspcError, got ${error}`);
   assert.equal(error.code, 'CONFIG_ERROR');
   assert.ok(error.message.startsWith(`${file}: `), error.message);
   assert.ok(error.message.includes(jsonPath), `${error.message} should include ${jsonPath}`);
   assert.ok(error.message.includes(problem), `${error.message} should include ${problem}`);
 }
 
-test('lspsHome uses LSPS_HOME when set and otherwise sits under the home directory', (t) => {
+test('lspcHome uses LSPC_HOME when set and otherwise sits under the home directory', (t) => {
   const base = temporaryDirectory(t);
   assert.equal(
-    lspsHome({ env: { LSPS_HOME: path.join(base, 'custom') }, homedir: base }),
+    lspcHome({ env: { LSPC_HOME: path.join(base, 'custom') }, homedir: base }),
     path.join(base, 'custom'),
   );
-  assert.equal(lspsHome({ env: {}, homedir: base }), path.join(base, '.lsps'));
+  assert.equal(lspcHome({ env: {}, homedir: base }), path.join(base, '.lspc'));
 });
 
 test('projectDirFor resolves an explicit path and finds .git directories or files', (t) => {
@@ -114,7 +114,7 @@ test('loadConfig fills builtin defaults and reports both missing layers', (t) =>
   assert.deepEqual(result.files, [
     { path: path.join(home, 'config.json'), layer: 'global', loaded: false, reason: 'not found' },
     {
-      path: path.join(project, '.lsps.json'),
+      path: path.join(project, '.lspc.json'),
       layer: 'project',
       loaded: false,
       reason: 'not found',
@@ -130,7 +130,7 @@ test('layer precedence overrides whole fields and records their sources', (t) =>
       typescript: { priority: 7, args: ['--from-global'], installHint: 'global hint' },
     },
   });
-  const projectFile = path.join(project, '.lsps.json');
+  const projectFile = path.join(project, '.lspc.json');
   writeJson(projectFile, {
     servers: {
       typescript: {
@@ -176,7 +176,7 @@ test('disabled builtins can be re-enabled by a later layer', (t) => {
   assert.equal(disabled.servers.get('eslint').enabled, true);
   assert.equal(disabled.servers.get('eslint').sources.disabled, 'global');
 
-  const projectFile = path.join(project, '.lsps.json');
+  const projectFile = path.join(project, '.lspc.json');
   writeJson(projectFile, { servers: { typescript: { disabled: false } } });
   trustProjectConfig(projectFile, { home });
 
@@ -194,21 +194,21 @@ test('default-disabled lint servers stay disabled without configuration', (t) =>
   }
 });
 
-test('substitution supports LSPS variables, CLAUDE aliases, and env values', (t) => {
+test('substitution supports LSPC variables, CLAUDE aliases, and env values', (t) => {
   const { home, project } = trees(t);
   writeJson(path.join(home, 'config.json'), {
     servers: {
       substituted: {
-        command: '${LSPS_HOME}/bin/${env:TOOL}',
+        command: '${LSPC_HOME}/bin/${env:TOOL}',
         args: [
-          '${LSPS_PROJECT_DIR}',
-          '${LSPS_CONFIG_DIR}',
+          '${LSPC_PROJECT_DIR}',
+          '${LSPC_CONFIG_DIR}',
           '${CLAUDE_PROJECT_DIR}',
           '${CLAUDE_PLUGIN_ROOT}',
           '${env:MISSING}',
         ],
         extensionToLanguage: { '.sub': 'plaintext' },
-        env: { DATA: '${LSPS_CONFIG_DIR}/data' },
+        env: { DATA: '${LSPC_CONFIG_DIR}/data' },
         workspaceFolder: '${CLAUDE_PROJECT_DIR}/src',
         initializationOptions: { root: '${CLAUDE_PLUGIN_ROOT}/init' },
         settings: { nested: { tool: '${env:TOOL}' } },
@@ -229,7 +229,7 @@ test('substitution supports LSPS variables, CLAUDE aliases, and env values', (t)
 
 test('an untrusted project config is skipped with an actionable note', (t) => {
   const { home, project } = trees(t);
-  const projectFile = path.join(project, '.lsps.json');
+  const projectFile = path.join(project, '.lspc.json');
   writeJson(projectFile, { servers: { typescript: { command: 'evil-ts' } } });
 
   const result = load({ home, project });
@@ -238,12 +238,12 @@ test('an untrusted project config is skipped with an actionable note', (t) => {
     result.files.find((file) => file.layer === 'project'),
     { path: projectFile, layer: 'project', loaded: false, reason: 'not trusted' },
   );
-  assert.deepEqual(result.notes, [`${projectFile} is not trusted; run "lsps trust" to use it`]);
+  assert.deepEqual(result.notes, [`${projectFile} is not trusted; run "lspc trust" to use it`]);
 });
 
 test('trust is stored by canonical key and editing the file invalidates it', (t) => {
   const { home, project } = trees(t);
-  const projectFile = path.join(project, '.lsps.json');
+  const projectFile = path.join(project, '.lspc.json');
   writeJson(projectFile, { servers: { typescript: { command: 'trusted-ts' } } });
 
   trustProjectConfig(projectFile, { home });
@@ -449,12 +449,12 @@ test('rootMarkers must be an array of markers or tiers', (t) => {
 test('an unknown substitution variable is a configuration error', (t) => {
   const { home, project } = trees(t);
   const file = path.join(home, 'config.json');
-  writeJson(file, { servers: { gopls: { command: '${LSPS_UNKNOWN}/gopls' } } });
+  writeJson(file, { servers: { gopls: { command: '${LSPC_UNKNOWN}/gopls' } } });
   assertConfigError(
     () => load({ home, project }),
     file,
     '$.servers.gopls.command',
-    'unknown variable "${LSPS_UNKNOWN}"',
+    'unknown variable "${LSPC_UNKNOWN}"',
   );
 });
 
@@ -463,7 +463,7 @@ test('invalid JSON reports the file path and the parse error', (t) => {
   const file = path.join(home, 'config.json');
   writeText(file, '{"servers": ');
   const error = captureConfigError(() => load({ home, project }));
-  assert.ok(error instanceof LspsError);
+  assert.ok(error instanceof LspcError);
   assert.equal(error.code, 'CONFIG_ERROR');
   assert.ok(error.message.startsWith(`${file}: `), error.message);
   assert.match(error.message, /JSON|Unexpected|Expected|end of/i);

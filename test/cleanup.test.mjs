@@ -40,7 +40,7 @@ const useBash =
 const script = useBash ? shellScript : powershellScript;
 
 function profile(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lsps-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lspc-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
   const home = path.join(root, 'home');
   const prefix = path.join(home, 'npm-prefix');
@@ -52,7 +52,7 @@ function profile(t) {
 }
 
 // Keep PATH restricted to the temporary launcher directory plus the tools the
-// shell itself needs, so a real lsps command is never found or removed.
+// shell itself needs, so a real lspc command is never found or removed.
 function environment(home, prefix, bin) {
   const pathValue = useBash
     ? [bin, path.join(prefix, 'bin'), '/usr/bin', '/bin'].join(':')
@@ -62,7 +62,7 @@ function environment(home, prefix, bin) {
     ...process.env,
     HOME: home,
     USERPROFILE: home,
-    LSPS_HOME: path.join(home, 'lsps-home'),
+    LSPC_HOME: path.join(home, 'lspc-home'),
     npm_config_prefix: prefix,
     NPM_CONFIG_PREFIX: prefix,
     NO_COLOR: '1',
@@ -113,47 +113,47 @@ test('cleanup --help exits 0 and documents the removal rules', (t) => {
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /cleanup\.(sh|ps1)/);
   assert.match(result.stdout, /Usage:/);
-  assert.match(result.stdout, /~\/\.lsps/);
+  assert.match(result.stdout, /~\/\.lspc/);
 });
 
-test('cleanup removes lsps skills and shims, keeps other skills, and leaves ~/.lsps in place', (t) => {
+test('cleanup removes lspc skills and shims, keeps other skills, and leaves ~/.lspc in place', (t) => {
   const { home, prefix, bin } = profile(t);
   const claudeSkills = path.join(home, '.claude', 'skills');
   const codexSkills = path.join(home, '.agents', 'skills');
-  const state = path.join(home, '.lsps');
+  const state = path.join(home, '.lspc');
   const realPrefix = path.join(prefix, 'lib', 'node_modules');
-  const packageLink = path.join(realPrefix, 'lsps');
+  const packageLink = path.join(realPrefix, 'lspc');
 
   fs.mkdirSync(state, { recursive: true });
   fs.writeFileSync(path.join(state, 'install.json'), '{}\n');
-  writeSkill(path.join(claudeSkills, 'lsps'), 'lsps');
+  writeSkill(path.join(claudeSkills, 'lspc'), 'lspc');
   writeSkill(path.join(claudeSkills, 'notes-to-self'), 'notes-to-self');
-  writeSkill(path.join(codexSkills, 'lsps'), 'lsps');
-  writeSkill(path.join(codexSkills, 'not-lsps'), 'some-other-skill');
+  writeSkill(path.join(codexSkills, 'lspc'), 'lspc');
+  writeSkill(path.join(codexSkills, 'not-lspc'), 'some-other-skill');
 
   fs.mkdirSync(packageLink, { recursive: true });
   fs.writeFileSync(
     path.join(packageLink, 'package.json'),
-    JSON.stringify({ name: 'lsps', version: '0.1.0' }),
+    JSON.stringify({ name: 'lspc', version: '0.1.0' }),
   );
-  writeShim(path.join(bin, windows ? 'lsps.cmd' : 'lsps'), 'lsps\\bin\\lsps.mjs');
+  writeShim(path.join(bin, windows ? 'lspc.cmd' : 'lspc'), 'lspc\\bin\\lspc.mjs');
   writeShim(path.join(bin, windows ? 'other.cmd' : 'other'), 'other/bin/thing.mjs');
 
   const result = runCleanup(home, prefix, bin);
   assert.equal(result.status, 0, result.stdout + result.stderr);
 
-  assert.equal(fs.existsSync(path.join(claudeSkills, 'lsps')), false);
-  assert.equal(fs.existsSync(path.join(codexSkills, 'lsps')), false);
+  assert.equal(fs.existsSync(path.join(claudeSkills, 'lspc')), false);
+  assert.equal(fs.existsSync(path.join(codexSkills, 'lspc')), false);
   assert.equal(fs.existsSync(path.join(claudeSkills, 'notes-to-self')), true);
-  assert.equal(fs.existsSync(path.join(codexSkills, 'not-lsps')), true);
+  assert.equal(fs.existsSync(path.join(codexSkills, 'not-lspc')), true);
   assert.equal(fs.existsSync(path.join(bin, windows ? 'other.cmd' : 'other')), true);
-  assert.equal(fs.existsSync(packageLink), false, 'the global lsps package link must be removed');
+  assert.equal(fs.existsSync(packageLink), false, 'the global lspc package link must be removed');
   assert.equal(
     fs.existsSync(path.join(state, 'install.json')),
     true,
-    '~/.lsps must be left in place',
+    '~/.lspc must be left in place',
   );
-  assert.match(result.stdout, /Removed Claude skill lsps/);
-  assert.match(result.stdout, /Removed Codex skill lsps/);
-  assert.match(result.stdout, /Left ~\/\.lsps in place/);
+  assert.match(result.stdout, /Removed Claude skill lspc/);
+  assert.match(result.stdout, /Removed Codex skill lspc/);
+  assert.match(result.stdout, /Left ~\/\.lspc in place/);
 });

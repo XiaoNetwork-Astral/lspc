@@ -1,5 +1,5 @@
 /**
- * Scriptable fake LSP server over stdio for LSPS tests.
+ * Scriptable fake LSP server over stdio for LSPC tests.
  *
  * This module owns a standalone server process: Content-Length framing, canned
  * results, scripted diagnostics/progress/server-to-client requests, and an
@@ -30,8 +30,8 @@ const DEFAULT_CAPABILITIES = {
   documentSymbolProvider: true,
 };
 
-const configPath = process.env.LSPS_FAKE_CONFIG;
-const tracePath = process.env.LSPS_FAKE_TRACE;
+const configPath = process.env.LSPC_FAKE_CONFIG;
+const tracePath = process.env.LSPC_FAKE_TRACE;
 
 let config = {};
 if (configPath !== undefined) {

@@ -11,13 +11,13 @@ const installer = path.join(repoRoot, 'scripts', 'installer-core.mjs');
 const packageJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
 
 function profile(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lsps-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lspc-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
   const home = path.join(root, 'home');
   const prefix = path.join(home, 'npm-prefix');
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(prefix, { recursive: true });
-  return { root, home, prefix, state: path.join(home, '.lsps') };
+  return { root, home, prefix, state: path.join(home, '.lspc') };
 }
 
 // Redirect the user profile (install roots and state) and the npm global
@@ -28,10 +28,10 @@ function environment(home, extra = {}) {
     ...process.env,
     HOME: home,
     USERPROFILE: home,
-    LSPS_HOME: path.join(home, 'lsps-home'),
+    LSPC_HOME: path.join(home, 'lspc-home'),
     npm_config_prefix: path.join(home, 'npm-prefix'),
     NPM_CONFIG_PREFIX: path.join(home, 'npm-prefix'),
-    LSPS_INSTALLER_SKIP_SYSTEM: '1',
+    LSPC_INSTALLER_SKIP_SYSTEM: '1',
     NO_COLOR: '1',
     TERM: 'dumb',
     ...extra,
@@ -53,9 +53,9 @@ function readJson(file) {
 
 function assertSkill(skillsRoot, present) {
   assert.equal(
-    fs.existsSync(path.join(skillsRoot, 'lsps', 'SKILL.md')),
+    fs.existsSync(path.join(skillsRoot, 'lspc', 'SKILL.md')),
     present,
-    path.join(skillsRoot, 'lsps'),
+    path.join(skillsRoot, 'lspc'),
   );
 }
 
@@ -87,11 +87,11 @@ test('install auto-detects Claude, copies the skill, and writes the manifest and
 
   const skillsRoot = path.join(home, '.claude', 'skills');
   assertSkill(skillsRoot, true);
-  assert.match(fs.readFileSync(path.join(skillsRoot, 'lsps', 'SKILL.md'), 'utf8'), /name: lsps/);
+  assert.match(fs.readFileSync(path.join(skillsRoot, 'lspc', 'SKILL.md'), 'utf8'), /name: lspc/);
   assert.equal(fs.existsSync(path.join(home, '.agents')), false, '.agents must be untouched');
 
   const manifest = path.join(state, 'manifests', 'installed-skills-claude.txt');
-  assert.equal(fs.readFileSync(manifest, 'utf8').trim(), 'lsps');
+  assert.equal(fs.readFileSync(manifest, 'utf8').trim(), 'lspc');
   const host = readJson(path.join(state, 'manifests', 'installed-skills-claude.host.json'));
   assert.equal(host.target, 'claude');
   assert.equal(fs.realpathSync.native(host.root), fs.realpathSync.native(skillsRoot));
@@ -130,25 +130,25 @@ test('install --target other copies the skill into the given absolute skills dir
   assert.equal(fs.realpathSync.native(host.root), fs.realpathSync.native(destination));
 });
 
-test('reinstalling over an unowned lsps skill directory backs it up first', (t) => {
+test('reinstalling over an unowned lspc skill directory backs it up first', (t) => {
   const { home, state } = profile(t);
-  const destination = path.join(home, '.claude', 'skills', 'lsps');
+  const destination = path.join(home, '.claude', 'skills', 'lspc');
   fs.mkdirSync(destination, { recursive: true });
   fs.writeFileSync(
     path.join(destination, 'SKILL.md'),
-    '---\nname: lsps\ndescription: hand-written\n---\n\nLocal instructions.\n',
+    '---\nname: lspc\ndescription: hand-written\n---\n\nLocal instructions.\n',
   );
 
   const result = run(home, ['install']);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /Backed up the existing Claude skill lsps/);
+  assert.match(result.stdout, /Backed up the existing Claude skill lspc/);
   assert.match(
     fs.readFileSync(path.join(destination, 'SKILL.md'), 'utf8'),
-    /Code intelligence with lsps/,
+    /Code intelligence with lspc/,
   );
 
   const backups = fs.readdirSync(path.join(state, 'backups'));
-  const backup = backups.find((name) => name.endsWith('-claude-lsps'));
+  const backup = backups.find((name) => name.endsWith('-claude-lspc'));
   assert.ok(backup, backups.join(', '));
   assert.match(
     fs.readFileSync(path.join(state, 'backups', backup, 'SKILL.md'), 'utf8'),
@@ -175,7 +175,7 @@ test('uninstall removes only owned skills and leaves an unrelated skill intact',
   assert.equal(fs.existsSync(path.join(state, 'manifests', 'installed-skills-claude.txt')), false);
   assert.equal(fs.existsSync(path.join(prefix, 'node_modules')), false);
   assert.ok(result.stdout.includes(repoRoot), 'uninstall prints the checkout path');
-  assert.match(result.stdout, /checkout and LSPS_HOME contents are preserved/);
+  assert.match(result.stdout, /checkout and LSPC_HOME contents are preserved/);
 });
 
 test('sync refreshes changed skill files for every recorded host', (t) => {
@@ -184,21 +184,21 @@ test('sync refreshes changed skill files for every recorded host', (t) => {
   const installed = run(home, ['install']);
   assert.equal(installed.status, 0, installed.stdout + installed.stderr);
 
-  const copied = path.join(home, '.claude', 'skills', 'lsps', 'SKILL.md');
+  const copied = path.join(home, '.claude', 'skills', 'lspc', 'SKILL.md');
   fs.writeFileSync(copied, 'locally edited instructions');
 
   const result = run(home, ['sync']);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /Claude skills updated/);
   assert.match(result.stdout, /Installed host skills synchronized/);
-  assert.match(fs.readFileSync(copied, 'utf8'), /name: lsps/);
+  assert.match(fs.readFileSync(copied, 'utf8'), /name: lspc/);
 });
 
 test('a default install with no detected host installs the command only', (t) => {
   const { home } = profile(t);
   const result = run(home, ['install']);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /No host detected; installed the lsps command only/);
+  assert.match(result.stdout, /No host detected; installed the lspc command only/);
   assert.equal(fs.existsSync(path.join(home, '.claude')), false);
   assert.equal(fs.existsSync(path.join(home, '.agents')), false);
 });

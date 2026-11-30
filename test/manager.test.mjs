@@ -83,8 +83,8 @@ function fakeServer(root, id, { config = {}, trace = true } = {}) {
     },
     entry(overrides = {}) {
       const env = {
-        LSPS_FAKE_CONFIG: configPath,
-        ...(trace ? { LSPS_FAKE_TRACE: tracePath } : {}),
+        LSPC_FAKE_CONFIG: configPath,
+        ...(trace ? { LSPC_FAKE_TRACE: tracePath } : {}),
         ...(overrides.env ?? {}),
       };
       return {
@@ -117,7 +117,7 @@ function makeCommand(binDir, name) {
 }
 
 function makeWorld(t, managerOptions = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lsps-manager-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lspc-manager-'));
   const home = path.join(root, 'home');
   const project = path.join(root, 'project');
   fs.mkdirSync(home, { recursive: true });
@@ -233,7 +233,7 @@ test('a group skips a missing member and starts its explicitly configured member
   const beta = world.fake('beta');
   world.setServers({
     missing: missing.entry({
-      command: 'lsps-definitely-missing-command',
+      command: 'lspc-definitely-missing-command',
       group: 'fake-group',
       priority: 0,
       installHint: 'install the missing member',
@@ -255,7 +255,7 @@ test('a missing executable reports NOT_INSTALLED with its install hint', async (
   const missing = world.fake('missing');
   world.setServers({
     missing: missing.entry({
-      command: 'lsps-definitely-missing-command',
+      command: 'lspc-definitely-missing-command',
       installHint: 'install the missing fake',
     }),
   });
@@ -276,7 +276,7 @@ test('a file with no matching server reports NO_SERVER with a servers hint', asy
   await assert.rejects(world.manager.clientsFor(file, world.context()), (error) => {
     assert.equal(error.code, 'NO_SERVER');
     assert.match(error.message, /\.zzz/);
-    assert.ok(error.details[0].includes('lsps servers --file'));
+    assert.ok(error.details[0].includes('lspc servers --file'));
     assert.ok(error.details[0].includes(file));
     return true;
   });
@@ -320,7 +320,7 @@ test('a start failure becomes BROKEN and is retried after brokenRetryMs', async 
 
   await assert.rejects(world.manager.clientsFor(file, world.context()), (error) => {
     assert.equal(error.code, 'BROKEN');
-    assert.ok(error.details.some((line) => line.includes('run "lsps restart flaky"')));
+    assert.ok(error.details.some((line) => line.includes('run "lspc restart flaky"')));
     return true;
   });
   assert.equal(starts, 1);
@@ -423,7 +423,7 @@ test('a running server and an unavailable one produce a client and a note', asyn
   world.setServers({
     good: good.entry(),
     missing: missing.entry({
-      command: 'lsps-definitely-missing-command',
+      command: 'lspc-definitely-missing-command',
       installHint: 'install the missing fake',
     }),
   });
@@ -500,7 +500,7 @@ test('status with a file explains exclusion, strict roots, installs, and disable
       excludeMarkers: ['exclude.marker'],
     }),
     strict: strict.entry({ rootMarkers: ['strict.root'], strictRoot: true }),
-    missing: missing.entry({ command: 'lsps-definitely-missing-command' }),
+    missing: missing.entry({ command: 'lspc-definitely-missing-command' }),
     off: off.entry({ disabled: true }),
   });
   world.write('src/fake.root');
@@ -535,18 +535,18 @@ test('status with a file names the group alternative that was chosen', async (t)
   assert.equal(statusEntry(status, 'vtsls').reason, 'group typescript: typescript chosen');
 });
 
-test('an untrusted project .lsps.json adds a note', async (t) => {
+test('an untrusted project .lspc.json adds a note', async (t) => {
   const world = makeWorld(t);
   world.setServers({});
   const projectOnly = world.fake('project-only');
   world.write(
-    '.lsps.json',
+    '.lspc.json',
     `${JSON.stringify({ servers: { 'project-only': projectOnly.entry() } }, null, 2)}\n`,
   );
 
   const status = await world.manager.status(world.context());
   assert.ok(
-    status.notes.some((note) => note.includes('.lsps.json') && note.includes('is not trusted')),
+    status.notes.some((note) => note.includes('.lspc.json') && note.includes('is not trusted')),
   );
   assert.equal(statusEntry(status, 'project-only'), undefined);
 });

@@ -1,5 +1,5 @@
 {
-  "name": "lsps",
+  "name": "lspc",
   "version": "0.1.0",
   "description": "A harness-neutral LSP client and language-server manager that gives any agent harness code intelligence through a CLI and a bundled skill.",
   "private": true,
@@ -7,15 +7,15 @@
   "author": "BlueFunny & Claude",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/XiaoNetwork-Astral/lsps.git"
+    "url": "git+https://github.com/XiaoNetwork-Astral/lspc.git"
   },
-  "homepage": "https://github.com/XiaoNetwork-Astral/lsps",
+  "homepage": "https://github.com/XiaoNetwork-Astral/lspc",
   "bugs": {
-    "url": "https://github.com/XiaoNetwork-Astral/lsps/issues"
+    "url": "https://github.com/XiaoNetwork-Astral/lspc/issues"
   },
   "type": "module",
   "bin": {
-    "lsps": "bin/lsps.mjs"
+    "lspc": "bin/lspc.mjs"
   },
   "files": [
     "bin",

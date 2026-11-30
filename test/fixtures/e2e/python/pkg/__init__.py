@@ -1,4 +1,4 @@
-"""A small package used by the LSPS end-to-end tests."""
+"""A small package used by the LSPC end-to-end tests."""
 
 from pkg.animals import Animal, Cat, Dog, make_sound
 

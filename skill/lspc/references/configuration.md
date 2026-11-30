@@ -1,18 +1,18 @@
-# Configuring lsps
+# Configuring lspc
 
-Most projects need no configuration: LSPS ships a catalog of common language servers and starts the ones that are installed. Configuration is for adding a server the catalog lacks, changing a server's command or settings, or turning servers on and off.
+Most projects need no configuration: LSPC ships a catalog of common language servers and starts the ones that are installed. Configuration is for adding a server the catalog lacks, changing a server's command or settings, or turning servers on and off.
 
 ## Where configuration lives
 
 | Layer            | File                                             | Notes                                                      |
 | ---------------- | ------------------------------------------------ | ---------------------------------------------------------- |
-| Built-in catalog | —                                                | `lsps servers` lists it                                    |
-| Global           | `~/.lsps/config.json` (`$LSPS_HOME/config.json`) | applies everywhere                                         |
-| Project          | `<project>/.lsps.json`                           | used only after the user runs `lsps trust` in that project |
+| Built-in catalog | —                                                | `lspc servers` lists it                                    |
+| Global           | `~/.lspc/config.json` (`$LSPC_HOME/config.json`) | applies everywhere                                         |
+| Project          | `<project>/.lspc.json`                           | used only after the user runs `lspc trust` in that project |
 
 Later layers override earlier ones, field by field, per server id. The project directory is the one given with `--project DIR`, else the nearest ancestor with a `.git` entry, else the current directory.
 
-A project file can make LSPS run programs, so it stays inactive until a person approves it with `lsps trust`. Editing the file withdraws the approval until it is trusted again; `lsps trust --revoke` withdraws it explicitly.
+A project file can make LSPC run programs, so it stays inactive until a person approves it with `lspc trust`. Editing the file withdraws the approval until it is trusted again; `lspc trust --revoke` withdraws it explicitly.
 
 ## Server entries
 
@@ -50,6 +50,6 @@ The field names match Claude Code's `.lsp.json`, so an entry from a Claude Code 
 | `group`, `priority`                                   | Servers in one group are alternatives; only the available one with the lowest priority starts                                                                                       |
 | `installHint`                                         | Shown when the program is not found                                                                                                                                                 |
 
-String values may use `${LSPS_PROJECT_DIR}`, `${LSPS_HOME}`, `${LSPS_CONFIG_DIR}` (the directory of the file the entry is in), and `${env:NAME}`. `${CLAUDE_PROJECT_DIR}` and `${CLAUDE_PLUGIN_ROOT}` are accepted as aliases of the project and config directories.
+String values may use `${LSPC_PROJECT_DIR}`, `${LSPC_HOME}`, `${LSPC_CONFIG_DIR}` (the directory of the file the entry is in), and `${env:NAME}`. `${CLAUDE_PROJECT_DIR}` and `${CLAUDE_PLUGIN_ROOT}` are accepted as aliases of the project and config directories.
 
-Run `lsps restart` after changing configuration so running servers pick it up.
+Run `lspc restart` after changing configuration so running servers pick it up.
