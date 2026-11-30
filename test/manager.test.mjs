@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { Manager } from '../lib/manager.mjs';
 import { LspClient } from '../lib/lsp-client.mjs';
+import { withPathFirst } from './helpers/env.mjs';
 import { readTrace } from './helpers/trace.mjs';
 import { waitFor } from './helpers/wait.mjs';
 
@@ -497,7 +498,7 @@ test('status with a file names the group alternative that was chosen', async (t)
   const bin = path.join(world.root, 'bin');
   makeCommand(bin, 'typescript-language-server');
   makeCommand(bin, 'vtsls');
-  world.env.PATH = `${bin}${path.delimiter}${world.env.PATH ?? ''}`;
+  world.env = withPathFirst(world.env, bin);
   world.write('package.json', '{}');
   const file = world.write('src/app.ts', 'const value = 1;\n');
 

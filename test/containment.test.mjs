@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { daemonRecordPath } from '../lib/ipc.mjs';
 import { daemonPid, endpointIsAbsent, runCli } from './helpers/cli.mjs';
+import { withPathFirst } from './helpers/env.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FAKE_SERVER = path.join(ROOT, 'test', 'helpers', 'fake-lsp-server.mjs');
@@ -27,11 +28,6 @@ const KILLED_NOTE = 'was killed instead of stopping';
 
 function countOccurrences(text, needle) {
   return text.split(needle).length - 1;
-}
-
-function envWithPathFirst(env, directory) {
-  const key = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH';
-  return { ...env, [key]: `${directory}${path.delimiter}${env[key] ?? ''}` };
 }
 
 /** A `typescript-language-server` command that runs the fake server. */
@@ -106,7 +102,7 @@ function createFixture(t, { blockHome = false } = {}) {
   const baseEnv = { ...process.env, LSPC_HOME: home, LSPC_FAKE_CONFIG: fakeConfigFile };
   delete baseEnv.LSPC_DAEMON;
   baseEnv.LSPC_IDLE_TIMEOUT = '30';
-  const env = envWithPathFirst(baseEnv, bin);
+  const env = withPathFirst(baseEnv, bin);
 
   t.after(async () => {
     try {

@@ -6,6 +6,8 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import { withPath } from './helpers/env.mjs';
+
 const repoRoot = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const windows = process.platform === 'win32';
 const shellScript = path.join(repoRoot, 'cleanup.sh');
@@ -58,17 +60,19 @@ function environment(home, prefix, bin) {
     ? [bin, path.join(prefix, 'bin'), '/usr/bin', '/bin'].join(':')
     : [bin, path.join(process.env.SystemRoot || 'C:\\Windows', 'System32')].join(';');
 
-  return {
-    ...process.env,
-    HOME: home,
-    USERPROFILE: home,
-    LSPC_HOME: path.join(home, 'lspc-home'),
-    npm_config_prefix: prefix,
-    NPM_CONFIG_PREFIX: prefix,
-    NO_COLOR: '1',
-    TERM: 'dumb',
-    PATH: pathValue,
-  };
+  return withPath(
+    {
+      ...process.env,
+      HOME: home,
+      USERPROFILE: home,
+      LSPC_HOME: path.join(home, 'lspc-home'),
+      npm_config_prefix: prefix,
+      NPM_CONFIG_PREFIX: prefix,
+      NO_COLOR: '1',
+      TERM: 'dumb',
+    },
+    pathValue,
+  );
 }
 
 function runCleanup(home, prefix, bin, args = []) {

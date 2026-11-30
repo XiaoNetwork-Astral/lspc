@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 import { splitLines } from '../../lib/text.mjs';
 import { runCli } from '../helpers/cli.mjs';
+import { withPathFirst } from '../helpers/env.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FIXTURES = path.join(ROOT, 'test', 'fixtures', 'e2e');
@@ -22,12 +23,7 @@ const LOCAL_BIN = path.join(ROOT, 'node_modules', '.bin');
 
 /** The environment every CLI call gets: the fixture's home plus this repo's bins. */
 function environment(home) {
-  return {
-    ...process.env,
-    LSPC_HOME: home,
-    LSPC_IDLE_TIMEOUT: '300',
-    PATH: `${LOCAL_BIN}${path.delimiter}${process.env.PATH ?? ''}`,
-  };
+  return withPathFirst({ ...process.env, LSPC_HOME: home, LSPC_IDLE_TIMEOUT: '300' }, LOCAL_BIN);
 }
 
 /**
