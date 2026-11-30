@@ -17,33 +17,45 @@ import {
 } from '../lib/resolve.mjs';
 import { temporaryDirectory, writeFile } from './helpers/temp.mjs';
 
+// These tests use real Windows executables and npm .cmd shims, which only
+// exist on a Windows file system.
+const WINDOWS_ONLY = process.platform === 'win32' ? false : 'needs a Windows file system';
+
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('findExecutable finds a PATHEXT executable in a temporary directory', (t) => {
-  const directory = temporaryDirectory(t);
-  const tool = path.join(directory, 'tool.cmd');
-  fs.writeFileSync(tool, '@echo off\r\n');
-  const found = findExecutable('tool', {
-    env: { PATH: directory, PATHEXT: '.cmd' },
-    cwd: directory,
-    platform: 'win32',
-  });
-  assert.equal(found, tool);
-});
+test(
+  'findExecutable finds a PATHEXT executable in a temporary directory',
+  { skip: WINDOWS_ONLY },
+  (t) => {
+    const directory = temporaryDirectory(t);
+    const tool = path.join(directory, 'tool.cmd');
+    fs.writeFileSync(tool, '@echo off\r\n');
+    const found = findExecutable('tool', {
+      env: { PATH: directory, PATHEXT: '.cmd' },
+      cwd: directory,
+      platform: 'win32',
+    });
+    assert.equal(found, tool);
+  },
+);
 
-test('findExecutable uses the default PATHEXT list when PATHEXT is absent', (t) => {
-  const directory = temporaryDirectory(t);
-  const tool = path.join(directory, 'tool.cmd');
-  fs.writeFileSync(tool, '@echo off\r\n');
-  const found = findExecutable('tool', {
-    env: { PATH: directory },
-    cwd: directory,
-    platform: 'win32',
-  });
-  assert.equal(found, tool);
-});
+test(
+  'findExecutable uses the default PATHEXT list when PATHEXT is absent',
+  { skip: WINDOWS_ONLY },
+  (t) => {
+    const directory = temporaryDirectory(t);
+    const tool = path.join(directory, 'tool.cmd');
+    fs.writeFileSync(tool, '@echo off\r\n');
+    const found = findExecutable('tool', {
+      env: { PATH: directory },
+      cwd: directory,
+      platform: 'win32',
+    });
+    assert.equal(found, tool);
+  },
+);
 
-test('findExecutable searches extraDirs before PATH', (t) => {
+test('findExecutable searches extraDirs before PATH', { skip: WINDOWS_ONLY }, (t) => {
   const base = temporaryDirectory(t);
   const extra = path.join(base, 'extra');
   const fromPath = path.join(base, 'path');
@@ -61,32 +73,40 @@ test('findExecutable searches extraDirs before PATH', (t) => {
   assert.equal(found, path.join(extra, 'tool.cmd'));
 });
 
-test('findExecutable tries the bare name after every PATHEXT extension', (t) => {
-  const directory = temporaryDirectory(t);
-  const bare = path.join(directory, 'tool');
-  fs.writeFileSync(bare, '');
-  const found = findExecutable('tool', {
-    env: { PATH: directory, PATHEXT: '.cmd' },
-    cwd: directory,
-    platform: 'win32',
-  });
-  assert.equal(found, bare);
-});
+test(
+  'findExecutable tries the bare name after every PATHEXT extension',
+  { skip: WINDOWS_ONLY },
+  (t) => {
+    const directory = temporaryDirectory(t);
+    const bare = path.join(directory, 'tool');
+    fs.writeFileSync(bare, '');
+    const found = findExecutable('tool', {
+      env: { PATH: directory, PATHEXT: '.cmd' },
+      cwd: directory,
+      platform: 'win32',
+    });
+    assert.equal(found, bare);
+  },
+);
 
-test('findExecutable resolves an explicit relative path against cwd', (t) => {
-  const directory = temporaryDirectory(t);
-  const tool = path.join(directory, 'bin', 'tool.cmd');
-  fs.mkdirSync(path.dirname(tool), { recursive: true });
-  fs.writeFileSync(tool, '@echo off\r\n');
-  const found = findExecutable('bin\\tool.cmd', {
-    env: {},
-    cwd: directory,
-    platform: 'win32',
-  });
-  assert.equal(found, tool);
-});
+test(
+  'findExecutable resolves an explicit relative path against cwd',
+  { skip: WINDOWS_ONLY },
+  (t) => {
+    const directory = temporaryDirectory(t);
+    const tool = path.join(directory, 'bin', 'tool.cmd');
+    fs.mkdirSync(path.dirname(tool), { recursive: true });
+    fs.writeFileSync(tool, '@echo off\r\n');
+    const found = findExecutable('bin\\tool.cmd', {
+      env: {},
+      cwd: directory,
+      platform: 'win32',
+    });
+    assert.equal(found, tool);
+  },
+);
 
-test('findExecutable skips empty PATH segments', (t) => {
+test('findExecutable skips empty PATH segments', { skip: WINDOWS_ONLY }, (t) => {
   const directory = temporaryDirectory(t);
   const tool = path.join(directory, 'tool.cmd');
   fs.writeFileSync(tool, '@echo off\r\n');
@@ -136,12 +156,16 @@ test('localBinDirs lists python environments in priority order', (t) => {
   assert.deepEqual(directories, [virtualBin, rootBin, projectBin]);
 });
 
-test('parseNpmCmdShim resolves the real npm prettier shim to its JavaScript entry', () => {
-  const shim = path.join(projectRoot, 'node_modules', '.bin', 'prettier.cmd');
-  const text = fs.readFileSync(shim, 'utf8');
-  const target = parseNpmCmdShim(text, shim, { platform: process.platform });
-  assert.equal(target, path.join(projectRoot, 'node_modules', 'prettier', 'bin', 'prettier.cjs'));
-});
+test(
+  'parseNpmCmdShim resolves the real npm prettier shim to its JavaScript entry',
+  { skip: WINDOWS_ONLY },
+  () => {
+    const shim = path.join(projectRoot, 'node_modules', '.bin', 'prettier.cmd');
+    const text = fs.readFileSync(shim, 'utf8');
+    const target = parseNpmCmdShim(text, shim, { platform: process.platform });
+    assert.equal(target, path.join(projectRoot, 'node_modules', 'prettier', 'bin', 'prettier.cjs'));
+  },
+);
 
 test('parseNpmCmdShim understands pnpm-style shims', () => {
   const shim = path.win32.join('C:\\project', 'node_modules', '.bin', 'tool.cmd');
@@ -163,14 +187,18 @@ test('parseNpmCmdShim rejects a shim whose target is not JavaScript', () => {
   assert.equal(parseNpmCmdShim(text, shim, { platform: 'win32' }), null);
 });
 
-test('launchPlan runs a JavaScript npm shim with the current Node executable', () => {
-  const shim = path.join(projectRoot, 'node_modules', '.bin', 'prettier.cmd');
-  const target = path.join(projectRoot, 'node_modules', 'prettier', 'bin', 'prettier.cjs');
-  const plan = launchPlan(shim, ['--check', 'a b'], { platform: 'win32' });
-  assert.equal(plan.file, process.execPath);
-  assert.deepEqual(plan.args, [target, '--check', 'a b']);
-  assert.equal(plan.windowsVerbatimArguments, false);
-});
+test(
+  'launchPlan runs a JavaScript npm shim with the current Node executable',
+  { skip: WINDOWS_ONLY },
+  () => {
+    const shim = path.join(projectRoot, 'node_modules', '.bin', 'prettier.cmd');
+    const target = path.join(projectRoot, 'node_modules', 'prettier', 'bin', 'prettier.cjs');
+    const plan = launchPlan(shim, ['--check', 'a b'], { platform: 'win32' });
+    assert.equal(plan.file, process.execPath);
+    assert.deepEqual(plan.args, [target, '--check', 'a b']);
+    assert.equal(plan.windowsVerbatimArguments, false);
+  },
+);
 
 test('launchPlan sends a non-node batch file through cmd.exe with cmd escaping', (t) => {
   const directory = temporaryDirectory(t);
