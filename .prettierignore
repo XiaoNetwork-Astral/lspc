@@ -1,11 +1,7 @@
-# Local agent tooling and notes that never enter the repository.
-.agent/
-.claude/
+# The host environment's temporary directory, and the local agent cache that
+# holds cloned third-party repositories.
 .tmp/
-AGENTS.md
-CLAUDE.md
-DRAFT.md
-CHAT-*.md
+.agent/cache/
 
 # Dependencies and generated lockfile.
 node_modules/
