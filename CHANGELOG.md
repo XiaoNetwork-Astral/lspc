@@ -5,6 +5,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-30
+
 ### Added
 
 - First release. `lspc` answers code-intelligence questions from real language servers: `definition`, `type-definition`, `implementation`, `references`, `hover`, `calls` (incoming and outgoing), `symbols`, `workspace-symbols`, and `diagnostics`, plus `servers`, `restart`, `stop`, `trust`, and `update` to manage them.
@@ -16,3 +18,6 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The bundled `lspc` skill tells an agent when and how to use the command.
 - Installer, uninstaller, and cleanup scripts for Linux, macOS, and Windows that install the command and the skill for Claude Code, Codex, or any skills directory, and `lspc update` to move to the latest release.
 - Commands keep working on hosts that end the processes a command starts. When the daemon cannot start, or with `LSPC_DAEMON=off`, a command runs inside the CLI process; a note reports a daemon that was killed instead of stopping; and `lspc daemon` can run as the host's own long-lived background command to keep language servers warm.
+
+[Unreleased]: https://github.com/XiaoNetwork-Astral/lspc/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/XiaoNetwork-Astral/lspc/releases/tag/v0.1.0
