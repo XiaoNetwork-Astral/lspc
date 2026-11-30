@@ -162,7 +162,6 @@ if ($LASTEXITCODE -ne 0 -or $nodeText -notmatch '^v?(\d+)\.(\d+)') {
     Fail "Cannot read the Node.js version (found: $nodeText)" 'Install the current Node.js LTS from https://nodejs.org, then reopen the terminal'
 }
 $nodeMajor = [int]$Matches[1]
-$nodeMinor = [int]$Matches[2]
 if ($nodeMajor -lt 22) {
     Fail "Node.js 22 or newer is required; found $nodeText" 'Install the current Node.js LTS from https://nodejs.org, then reopen the terminal'
 }

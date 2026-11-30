@@ -18,7 +18,7 @@ import { commandHelp, parse, rootHelp } from '../lib/cli.mjs';
 import { lspcHome, projectDirFor, revokeTrust, trustProjectConfig } from '../lib/config.mjs';
 import { runDaemon } from '../lib/daemon.mjs';
 import { LspcError, exitCodeFor } from '../lib/errors.mjs';
-import { connect, endpointPath, ensureDaemon, stopDaemon } from '../lib/ipc.mjs';
+import { connect, daemonLogPath, endpointPath, ensureDaemon, stopDaemon } from '../lib/ipc.mjs';
 import { Manager } from '../lib/manager.mjs';
 import { execute } from '../lib/operations.mjs';
 import { runUpdate } from '../lib/updater.mjs';
@@ -41,7 +41,7 @@ function formatError(error) {
 function daemonError(error, home) {
   if (error instanceof LspcError && error.code === 'DAEMON_ERROR') return error;
   return new LspcError('DAEMON_ERROR', error?.message ?? String(error), {
-    details: [`log: ${path.join(home, 'logs', 'daemon.log')}`],
+    details: [`log: ${daemonLogPath(home)}`],
     cause: error,
   });
 }
@@ -98,7 +98,7 @@ async function runStop() {
   if (!outcome.exited) {
     throw daemonError(
       new LspcError('DAEMON_ERROR', `lspc daemon (pid ${outcome.pid}) did not exit in time`, {
-        details: [`log: ${path.join(home, 'logs', 'daemon.log')}`],
+        details: [`log: ${daemonLogPath(home)}`],
       }),
       home,
     );

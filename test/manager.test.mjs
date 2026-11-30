@@ -71,7 +71,7 @@ function waitForTrace(tracePath, method) {
  * A fake server definition plus its own config and trace files. Tests can call
  * `configure` again to change the server's behaviour for the next process.
  */
-function fakeServer(root, id, { config = {}, trace = true } = {}) {
+function fakeServer(root, id, { config = {} } = {}) {
   const configPath = path.join(root, `${id}.fake-config.json`);
   const tracePath = path.join(root, `${id}.fake-trace.jsonl`);
   writeJson(configPath, config);
@@ -84,7 +84,7 @@ function fakeServer(root, id, { config = {}, trace = true } = {}) {
     entry(overrides = {}) {
       const env = {
         LSPC_FAKE_CONFIG: configPath,
-        ...(trace ? { LSPC_FAKE_TRACE: tracePath } : {}),
+        LSPC_FAKE_TRACE: tracePath,
         ...(overrides.env ?? {}),
       };
       return {

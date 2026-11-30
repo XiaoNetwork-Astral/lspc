@@ -2,9 +2,9 @@
  * Test doubles for lib/operations.mjs.
  *
  * This module owns two things:
- * - `StubManager`, the manager interface from the j6 brief over a per-file map
- *   of clients, with optional thrown errors, a hand-written status object, and
- *   restart results.
+ * - `StubManager`, the manager interface that lib/operations.mjs calls, over a
+ *   per-file map of clients, with optional thrown errors, a hand-written status
+ *   object, and restart results.
  * - `createFixture`, which makes a temp directory and starts real `LspClient`
  *   instances against `fake-lsp-server.mjs`, shutting every one down after the
  *   test.
@@ -23,7 +23,7 @@ import { pathKey } from '../../lib/paths.mjs';
 const fakeServerPath = fileURLToPath(new URL('./fake-lsp-server.mjs', import.meta.url));
 
 /** Reads the fake server's JSONL trace, tolerating a not-yet-created file. */
-export function readTrace(tracePath) {
+function readTrace(tracePath) {
   let text;
   try {
     text = fs.readFileSync(tracePath, 'utf8');
@@ -51,7 +51,6 @@ export class StubManager {
   #status;
   #restart;
   clientsForCalls = [];
-  runningCalls = [];
   statusCalls = [];
   restartCalls = [];
 
@@ -93,8 +92,7 @@ export class StubManager {
     return { clients: entry.clients, notes: [...entry.notes] };
   }
 
-  runningClients(context) {
-    this.runningCalls.push(context);
+  runningClients() {
     return this.#running;
   }
 
@@ -139,10 +137,6 @@ export async function createFixture(t) {
     dir,
     manager,
 
-    path(name) {
-      return path.join(dir, name);
-    },
-
     async write(name, text) {
       const file = path.join(dir, name);
       await fsp.mkdir(path.dirname(file), { recursive: true });
@@ -150,15 +144,11 @@ export async function createFixture(t) {
       return file;
     },
 
-    async read(name) {
-      return fsp.readFile(path.join(dir, name), 'utf8');
-    },
-
     /**
      * Starts a real LspClient over the fake server. Each call gets its own
      * config and trace file so two servers can answer differently.
      */
-    async server(config = {}, { id = 'fake', group, root = dir, clientOptions = {} } = {}) {
+    async server(config = {}, { id = 'fake', group, clientOptions = {} } = {}) {
       const index = clients.length;
       const configPath = path.join(dir, `fake-config-${index}.json`);
       const tracePath = path.join(dir, `fake-trace-${index}.jsonl`);
@@ -171,7 +161,7 @@ export async function createFixture(t) {
       };
       const client = await LspClient.start({
         id,
-        root,
+        root: dir,
         launch: { file: process.execPath, args: [fakeServerPath] },
         env,
         clientVersion: '0.1.0',

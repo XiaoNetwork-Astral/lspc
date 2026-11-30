@@ -17,13 +17,13 @@ function profile(t) {
   const prefix = path.join(home, 'npm-prefix');
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(prefix, { recursive: true });
-  return { root, home, prefix, state: path.join(home, '.lspc') };
+  return { home, prefix, state: path.join(home, '.lspc') };
 }
 
 // Redirect the user profile (install roots and state) and the npm global
 // prefix, and skip every system-wide step so no test touches this machine or
 // the network.
-function environment(home, extra = {}) {
+function environment(home) {
   return {
     ...process.env,
     HOME: home,
@@ -34,16 +34,15 @@ function environment(home, extra = {}) {
     LSPC_INSTALLER_SKIP_SYSTEM: '1',
     NO_COLOR: '1',
     TERM: 'dumb',
-    ...extra,
   };
 }
 
-function run(home, args, { extraEnv = {} } = {}) {
+function run(home, args) {
   return spawnSync(process.execPath, [installer, ...args], {
     cwd: repoRoot,
     encoding: 'utf8',
     timeout: 120000,
-    env: environment(home, extraEnv),
+    env: environment(home),
   });
 }
 

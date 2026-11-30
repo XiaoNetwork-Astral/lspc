@@ -69,7 +69,7 @@ function createPair(t, options = {}) {
       const found = received.find(predicate);
       if (found) return Promise.resolve(found);
       return new Promise((resolve, reject) => {
-        const waiter = { predicate, resolve, reject, timer: undefined };
+        const waiter = { predicate, resolve, timer: undefined };
         waiter.timer = setTimeout(() => {
           waiters.splice(waiters.indexOf(waiter), 1);
           reject(new Error('timed out waiting for a peer message'));
@@ -263,30 +263,13 @@ test('maps a thrown plain Error to an InternalError response with its message', 
   });
 });
 
-test('answers an unhandled request with MethodNotFound by default', async (t) => {
+test('answers an unhandled request with MethodNotFound', async (t) => {
   const pair = createPair(t);
   pair.send({ jsonrpc: '2.0', id: 5, method: 'missing/method', params: {} });
 
   const response = await pair.waitFor((message) => message.id === 5);
   assert.equal(response.error.code, ErrorCodes.MethodNotFound);
   assert.equal(response.error.message, 'Unhandled method missing/method');
-});
-
-test('routes requests through the fallback handler when no specific handler exists', async (t) => {
-  const pair = createPair(t);
-  pair.connection.setFallbackRequestHandler((method, params, ctx) => ({
-    method,
-    params,
-    id: ctx.id,
-  }));
-  pair.send({ jsonrpc: '2.0', id: 6, method: 'fallback/method', params: { a: 1 } });
-
-  const response = await pair.waitFor((message) => message.id === 6);
-  assert.deepEqual(response.result, {
-    method: 'fallback/method',
-    params: { a: 1 },
-    id: 6,
-  });
 });
 
 test('dispatches notifications to their handler', async (t) => {
@@ -443,7 +426,7 @@ test('writes messages in call order while the output applies backpressure', (t) 
   );
 });
 
-test('ndjson framing correlates responses and sends no cancellation by default', async (t) => {
+test('ndjson framing correlates responses and sends no cancellation', async (t) => {
   const pair = createPair(t, { framing: 'ndjson' });
   const pending = pair.connection.request('ping', { a: 1 });
   const request = await pair.waitFor((message) => message.method === 'ping');

@@ -34,7 +34,7 @@ function location(line, column, text = '') {
   return { path: file('src', 'a.ts'), line, column, endLine: line, endColumn: column + 1, text };
 }
 
-test('spells every LSP SymbolKind the way the design document does', () => {
+test('spells every LSP SymbolKind with the lowercase names the CLI prints', () => {
   const expected = {
     1: 'file',
     2: 'module',

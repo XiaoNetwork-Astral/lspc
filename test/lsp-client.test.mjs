@@ -109,8 +109,6 @@ async function makeFixture(t, config = {}) {
 
   return {
     dir,
-    configPath,
-    tracePath,
     trace: () => readTrace(tracePath),
     file(name) {
       return path.join(dir, name);

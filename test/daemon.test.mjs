@@ -12,61 +12,26 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { endpointPath, connect } from '../lib/ipc.mjs';
 
+import { daemonPid, endpointIsAbsent, runCli } from './e2e/helpers.mjs';
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BIN = path.join(ROOT, 'bin', 'lspc.mjs');
 const FAKE_SERVER = path.join(ROOT, 'test', 'helpers', 'fake-lsp-server.mjs');
 const DAEMON_MODULE = pathToFileURL(path.join(ROOT, 'lib', 'daemon.mjs')).href;
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
-function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function waitFor(check, { timeoutMs = 15_000, intervalMs = 50, message = 'condition' } = {}) {
-  const deadline = Date.now() + timeoutMs;
+async function waitFor(check, { message = 'condition' } = {}) {
+  const deadline = Date.now() + 15_000;
   for (;;) {
     const value = await check();
     if (value) return value;
     if (Date.now() >= deadline) throw new Error(`timed out waiting for ${message}`);
-    await delay(intervalMs);
+    await delay(50);
   }
-}
-
-function runCli(args, { env, cwd, timeoutMs = 40_000 }) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [BIN, ...args], {
-      cwd,
-      env,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.setEncoding('utf8');
-    child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk;
-    });
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`lspc ${args.join(' ')} timed out\nstdout: ${stdout}\nstderr: ${stderr}`));
-    }, timeoutMs);
-    child.on('error', (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on('close', (code, signal) => {
-      clearTimeout(timer);
-      resolve({ code, signal, stdout, stderr });
-    });
-  });
 }
 
 async function daemonInfo(home, version = VERSION) {
@@ -79,19 +44,6 @@ async function daemonInfo(home, version = VERSION) {
   } finally {
     connection.close();
   }
-}
-
-async function daemonIsGone(home) {
-  const connection = await connect(endpointPath({ home }));
-  if (connection === null) return true;
-  connection.close();
-  return false;
-}
-
-function daemonPid(stdout) {
-  const match = /^daemon\s+pid (\d+)/m.exec(stdout);
-  assert.ok(match !== null, `no daemon pid in:\n${stdout}`);
-  return Number(match[1]);
 }
 
 function instancePid(stdout) {
@@ -196,7 +148,7 @@ function createFixture(t, { idleSeconds = 30 } = {}) {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  return { root, home, project, cwd: project, source, target, env };
+  return { home, project, cwd: project, env };
 }
 
 function spawnDaemonWithVersion(fixture, version) {
@@ -338,7 +290,7 @@ test('the daemon and its language server exit after the idle timeout', async (t)
   const serverPid = instancePid(status.stdout);
   assert.equal(isProcessAlive(serverPid), true);
 
-  await waitFor(() => daemonIsGone(fixture.home), { message: 'the idle daemon to exit' });
+  await waitFor(() => endpointIsAbsent(fixture.home), { message: 'the idle daemon to exit' });
   await waitFor(() => !isProcessAlive(serverPid), {
     message: 'the fake language server to exit',
   });
@@ -363,7 +315,7 @@ test('stop shuts a running daemon down and reports its pid', async (t) => {
 
   assert.equal(stopped.code, 0, stopped.stderr);
   assert.equal(stopped.stdout, `stopped lspc daemon (pid ${pid})\n`);
-  assert.equal(await daemonIsGone(fixture.home), true);
+  assert.equal(await endpointIsAbsent(fixture.home), true);
 
   const again = await runCli(['stop'], fixture);
   assert.equal(again.code, 0, again.stderr);

@@ -8,8 +8,7 @@
  * it is also not a general language server and implements only the behaviors
  * named in its config file.
  *
- * The config keys from `.claude/temp/brief/j1-jsonrpc.md` still apply. These
- * optional keys were added for the LSP-client tests:
+ * Optional keys used by the LSP-client tests:
  * - `exitBeforeInitialize`: exit with code 7 when `initialize` arrives,
  *   without answering it (startup-failure tests).
  * - `diagnostics.pushOnInitialized`: array of `{ uri, items, version = 1,
@@ -45,12 +44,11 @@ if (configPath !== undefined) {
 if (config === null || typeof config !== 'object' || Array.isArray(config)) config = {};
 
 const capabilities = config.capabilities ?? DEFAULT_CAPABILITIES;
-const serverInfo = config.serverInfo ?? { name: 'fake-lsp', version: '0.0.0' };
+const serverInfo = { name: 'fake-lsp', version: '0.0.0' };
 const results = config.results ?? {};
 const errors = config.errors ?? {};
 const hangOn = new Set(Array.isArray(config.hangOn) ? config.hangOn : []);
 const crashOn = new Set(Array.isArray(config.crashOn) ? config.crashOn : []);
-const delays = config.delayMs ?? {};
 const diagnostics = config.diagnostics ?? {};
 const progressConfig = config.progressOnInitialized;
 const serverRequestSpecs = Array.isArray(config.serverRequests) ? config.serverRequests : [];
@@ -85,12 +83,8 @@ function encode(message) {
   return Buffer.concat([Buffer.from(`Content-Length: ${body.length}\r\n\r\n`, 'ascii'), body]);
 }
 
-function send(message, callback) {
-  if (callback === undefined) {
-    process.stdout.write(encode(message));
-    return;
-  }
-  process.stdout.write(encode(message), callback);
+function send(message) {
+  process.stdout.write(encode(message));
 }
 
 function sendNotification(method, params) {
@@ -102,20 +96,6 @@ function sendServerRequest(method, params, onReply) {
   pendingServerRequests.set(id, onReply);
   send({ id, method, params });
   return id;
-}
-
-function methodDelay(method) {
-  const value = delays[method];
-  return typeof value === 'number' ? value : 0;
-}
-
-function respond(id, method, payload) {
-  const delay = methodDelay(method);
-  if (delay > 0) {
-    setTimeout(() => send({ id, ...payload }), delay);
-    return;
-  }
-  send({ id, ...payload });
 }
 
 function matches(entryMatch, params) {
@@ -141,18 +121,20 @@ function resultFor(method, params) {
   return null;
 }
 
+function publishPush(uri, push, version) {
+  const sendPush = () => {
+    const params = { uri, diagnostics: push.items ?? [] };
+    if (push.includeVersion !== false) params.version = version;
+    sendNotification('textDocument/publishDiagnostics', params);
+  };
+  const delay = push.delayMs ?? 0;
+  if (delay > 0) setTimeout(sendPush, delay);
+  else sendPush();
+}
+
 function publishAfter(uri, pushes) {
   const version = openDocuments.get(uri);
-  for (const push of Array.isArray(pushes) ? pushes : []) {
-    const sendPush = () => {
-      const params = { uri, diagnostics: push.items ?? [] };
-      if (push.includeVersion !== false) params.version = version;
-      sendNotification('textDocument/publishDiagnostics', params);
-    };
-    const delay = push.delayMs ?? 0;
-    if (delay > 0) setTimeout(sendPush, delay);
-    else sendPush();
-  }
+  for (const push of Array.isArray(pushes) ? pushes : []) publishPush(uri, push, version);
 }
 
 function requestAt(point) {
@@ -201,49 +183,23 @@ function publishInitialDiagnostics() {
   const pushes = Array.isArray(diagnostics.pushOnInitialized) ? diagnostics.pushOnInitialized : [];
   for (const push of pushes) {
     if (typeof push?.uri !== 'string') continue;
-    const sendPush = () => {
-      const params = { uri: push.uri, diagnostics: push.items ?? [] };
-      if (push.includeVersion !== false) params.version = push.version ?? 1;
-      sendNotification('textDocument/publishDiagnostics', params);
-    };
-    const delay = push.delayMs ?? 0;
-    if (delay > 0) setTimeout(sendPush, delay);
-    else sendPush();
+    publishPush(push.uri, push, push.version ?? 1);
   }
 }
 
 function pullDiagnostics(message) {
   const pull = diagnostics.pull;
-  if (pull === undefined) return false;
   const resultId = pull.resultId ?? 'r1';
   const unchanged =
     pull.unchangedWhenPreviousResultId === true && message.params?.previousResultId === resultId;
   const result = unchanged
     ? { kind: 'unchanged', resultId }
     : { kind: 'full', resultId, items: Array.isArray(pull.items) ? pull.items : [] };
-  const delay = pull.delayMs ?? 0;
-  if (delay > 0) setTimeout(() => respond(message.id, message.method, { result }), delay);
-  else respond(message.id, message.method, { result });
-  return true;
+  send({ id: message.id, result });
 }
 
 function answerInitialize(message) {
-  const payload = { result: { capabilities, serverInfo } };
-  const reply = () => {
-    if (config.exitAfterInitialize === true) {
-      const frame = encode({ id: message.id, ...payload });
-      const garbage =
-        config.garbageAfterInitialize === true
-          ? Buffer.from('Content-Length: not-a-number\r\n\r\n{}', 'ascii')
-          : Buffer.alloc(0);
-      process.stdout.write(Buffer.concat([frame, garbage]), () => process.exit(0));
-      return;
-    }
-    send({ id: message.id, ...payload });
-    if (config.garbageAfterInitialize === true) {
-      process.stdout.write(Buffer.from('Content-Length: not-a-number\r\n\r\n{}', 'ascii'));
-    }
-  };
+  const reply = () => send({ id: message.id, result: { capabilities, serverInfo } });
   if (initializeDelayMs > 0) setTimeout(reply, initializeDelayMs);
   else reply();
 }
@@ -253,8 +209,8 @@ function handleMessage(message) {
   if (message === null || typeof message !== 'object') return;
 
   if (typeof message.method !== 'string') {
-    const pending = pendingServerRequests.get(message.id);
-    if (pending !== undefined || pendingServerRequests.has(message.id)) {
+    if (pendingServerRequests.has(message.id)) {
+      const pending = pendingServerRequests.get(message.id);
       pendingServerRequests.delete(message.id);
       trace({
         dir: 'reply',
@@ -282,7 +238,7 @@ function handleMessage(message) {
   }
   if (method === 'shutdown') {
     shutdownReceived = true;
-    respond(message.id, method, { result: null });
+    send({ id: message.id, result: null });
     return;
   }
   if (method === 'exit') {
@@ -327,7 +283,8 @@ function handleMessage(message) {
 
   if (errors[method] !== undefined) {
     const error = errors[method];
-    respond(message.id, method, {
+    send({
+      id: message.id,
       error: { code: error.code ?? -32603, message: error.message ?? 'fake server error' },
     });
     return;
@@ -337,11 +294,12 @@ function handleMessage(message) {
     return;
   }
   if (Object.hasOwn(results, method)) {
-    respond(message.id, method, { result: resultFor(method, message.params) });
+    send({ id: message.id, result: resultFor(method, message.params) });
     return;
   }
   if (message.id !== undefined) {
-    respond(message.id, method, {
+    send({
+      id: message.id,
       error: { code: -32601, message: `Method not found: ${method}` },
     });
   }

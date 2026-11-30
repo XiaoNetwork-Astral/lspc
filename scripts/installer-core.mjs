@@ -37,8 +37,8 @@ const hostRecordPattern = /^installed-skills-[A-Za-z0-9-]+\.host\.json$/;
 const skillNamePattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const versionPattern = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
-// Tests redirect HOME/USERPROFILE and must never run npm or touch the network.
-// The seam skips npm link, the global command checks, and daemon probing.
+// Tests redirect HOME/USERPROFILE and LSPC_HOME and must never run npm or touch
+// the network. The seam skips npm link and the global command checks.
 const skipSystem = process.env.LSPC_INSTALLER_SKIP_SYSTEM === '1';
 // Test-only seam: use an already fetched local tag instead of querying GitHub.
 const tagOverride = process.env.LSPC_INSTALLER_TAG;
@@ -61,6 +61,15 @@ class InstallerError extends Error {
 
 function fail(message, fix) {
   throw new InstallerError(message, fix);
+}
+
+// The last non-empty line of a command's output, or undefined.
+function lastLine(text) {
+  return String(text || '')
+    .trim()
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .pop();
 }
 
 function step(mark, message, detail) {
@@ -160,7 +169,7 @@ function stableTagVersion(tag) {
   }
 
   const parsed = parseVersion(tag.replace(/^v/i, ''));
-  if (!parsed || parsed.prerelease.length) {
+  if (parsed.prerelease.length) {
     fail(
       `Only stable semantic-version releases can be installed: ${tag}`,
       'Publish a stable release, or install the release manually with git',
@@ -247,8 +256,8 @@ function backupPath(source, label) {
   return destination;
 }
 
-// Back up a whole skill directory under the documented
-// `<timestamp>-<host>-<skill>` name, adding a counter only on a collision.
+// Back up a whole skill directory as `<timestamp>-<host>-<skill>`, adding a counter
+// only on a collision.
 function backupDirectory(source, label) {
   fs.mkdirSync(backupDir, { recursive: true });
   const base = `${timestamp()}-${label}`;
@@ -262,6 +271,11 @@ function backupDirectory(source, label) {
 
 function hostRecordPath(manifest) {
   return manifest.replace(/\.txt$/, '.host.json');
+}
+
+// A host from buildHost with the path of its host record file.
+function withRecordPath(host) {
+  return { ...host, record: hostRecordPath(host.manifest) };
 }
 
 function readManifest(file) {
@@ -360,9 +374,14 @@ if (!fallbackPreset)
     'Restore scripts/host-presets.json with an "other" entry',
   );
 
-function presetName(value) {
+// The preset key matching a host name case-insensitively, or undefined.
+function findPresetName(value) {
   const text = String(value ?? '').toLowerCase();
-  const key = presetNames.find((name) => name.toLowerCase() === text);
+  return presetNames.find((name) => name.toLowerCase() === text);
+}
+
+function presetName(value) {
+  const key = findPresetName(value);
   if (!key) {
     fail(
       `Unknown target "${value}"; available presets: ${presetNames.join(', ')}`,
@@ -448,7 +467,7 @@ function readHostRecords() {
         `Fix the "root" in ${file} to an absolute skills directory`,
       );
     }
-    if (typeof record.target !== 'string' || !presetNameSafe(record.target)) {
+    if (typeof record.target !== 'string' || findPresetName(record.target) === undefined) {
       fail(
         `Invalid host record: ${name}`,
         `Fix the "target" in ${file} to one of ${presetNames.join(', ')}`,
@@ -456,19 +475,14 @@ function readHostRecords() {
     }
 
     records.push({
-      file,
       target: presetName(record.target),
       root: path.resolve(record.root),
       manifest: path.join(manifestsDir, name.replace(/\.host\.json$/, '.txt')),
+      record: file,
     });
   }
 
   return records;
-}
-
-function presetNameSafe(value) {
-  const text = String(value ?? '').toLowerCase();
-  return presetNames.some((name) => name.toLowerCase() === text);
 }
 
 function dedupeHosts(hosts) {
@@ -480,16 +494,20 @@ function dedupeHosts(hosts) {
   return seen;
 }
 
-function chooseHosts({ targets = [], skillsDir = null } = {}) {
-  const notices = [];
-  const requested = [...new Set(targets.map(presetName))];
-
+// Rejects --skills unless the fallback ("other") host is among the requested hosts.
+function assertSkillsTarget(requested, skillsDir) {
   if (skillsDir && !requested.includes(fallbackPreset)) {
     fail(
       `--skills is only valid with --target ${fallbackPreset}`,
       `Drop --skills or add --target ${fallbackPreset}`,
     );
   }
+}
+
+function chooseHosts({ targets = [], skillsDir = null } = {}) {
+  const requested = [...new Set(targets.map(presetName))];
+
+  assertSkillsTarget(requested, skillsDir);
   if (requested.includes(fallbackPreset)) {
     if (!skillsDir)
       fail(`${fallbackPreset} requires an absolute --skills`, 'Add --skills <absolute-directory>');
@@ -501,14 +519,11 @@ function chooseHosts({ targets = [], skillsDir = null } = {}) {
   }
 
   if (requested.length) {
-    return {
-      hosts: dedupeHosts(
-        requested.map((preset) =>
-          buildHost(preset, preset === fallbackPreset ? skillsDir : defaultRoot(preset)),
-        ),
+    return dedupeHosts(
+      requested.map((preset) =>
+        buildHost(preset, preset === fallbackPreset ? skillsDir : defaultRoot(preset)),
       ),
-      notices,
-    };
+    );
   }
 
   // Default install: every recorded host plus every newly detected one.
@@ -524,7 +539,7 @@ function chooseHosts({ targets = [], skillsDir = null } = {}) {
     hosts.push(buildHost(preset, root));
   }
 
-  return { hosts: dedupeHosts(hosts), notices };
+  return dedupeHosts(hosts);
 }
 
 // ---------------------------------------------------------------------------
@@ -646,8 +661,6 @@ function skillFrontMatterName(directory) {
 
 function syncHosts(hosts) {
   const names = repositorySkills();
-  let totalChanged = 0;
-  let totalBackups = 0;
 
   for (const host of hosts) {
     assertNoLinkAncestors(host.root, host.root);
@@ -734,12 +747,7 @@ function syncHosts(hosts) {
         host.root,
       );
     }
-
-    totalChanged += changed;
-    totalBackups += backups;
   }
-
-  return { changed: totalChanged, backups: totalBackups };
 }
 
 // ---------------------------------------------------------------------------
@@ -772,10 +780,10 @@ function resolveNpmCli() {
   fail('Cannot locate npm/bin/npm-cli.js', 'Install Node.js with npm and reopen the terminal');
 }
 
-function runNpm(args, { cwd = checkoutRoot, timeoutMs = 900000, allowFailure = false } = {}) {
+function runNpm(args, { timeoutMs = 900000, allowFailure = false } = {}) {
   const npmCli = resolveNpmCli();
   const result = spawnSync(process.execPath, [npmCli, ...args], {
-    cwd,
+    cwd: checkoutRoot,
     encoding: 'utf8',
     windowsHide: true,
     timeout: timeoutMs,
@@ -788,11 +796,7 @@ function runNpm(args, { cwd = checkoutRoot, timeoutMs = 900000, allowFailure = f
     );
 
   if (!allowFailure && result.status !== 0) {
-    const detail = String(result.stderr || result.stdout || '')
-      .trim()
-      .split(/\r?\n/)
-      .filter(Boolean)
-      .pop();
+    const detail = lastLine(result.stderr || result.stdout);
     fail(
       `npm ${args[0]} failed (exit ${result.status})${detail ? `: ${detail.slice(0, 300)}` : ''}`,
       `cd "${checkoutRoot}" && npm ${args.join(' ')}`,
@@ -809,11 +813,7 @@ function npmPrefix() {
   }
 
   const result = runNpm(['prefix', '-g'], { timeoutMs: 60000 });
-  const prefix = String(result.stdout || '')
-    .trim()
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .pop();
+  const prefix = lastLine(result.stdout);
   if (!prefix) fail('Cannot read the npm global prefix', 'Run: npm prefix -g');
 
   return path.resolve(prefix);
@@ -895,12 +895,7 @@ function verifyCommand(prefix, version) {
   }
 
   const result = runShim(shim, ['--version'], { timeoutMs: 60000 });
-  const reported =
-    String(result.stdout || '')
-      .trim()
-      .split(/\r?\n/)
-      .filter(Boolean)
-      .pop() || '';
+  const reported = lastLine(result.stdout) || '';
   if (result.error || result.status !== 0 || reported !== version) {
     step('!', 'lspc does not resolve to this checkout', `reported ${reported || 'nothing'}`);
     step('!', 'lspc PATH fix', pathHint(prefix));
@@ -939,11 +934,10 @@ function ensureLink(version) {
     }
   }
 
-  const result = runNpm(
+  runNpm(
     ['link', '--ignore-scripts', '--package-lock=false', '--no-fund', '--no-audit', '--offline'],
     { timeoutMs: 300000 },
   );
-  if (result.status !== 0) fail('npm link failed', `cd "${checkoutRoot}" && npm link`);
 
   const link = existingGlobalLink(prefix);
   if (!samePath(linkTarget(link), checkoutRoot)) {
@@ -997,23 +991,19 @@ function removeGlobalLink() {
 // Git upgrade helpers
 // ---------------------------------------------------------------------------
 
-function git(args, { allowFailure = false, timeoutMs = 120000 } = {}) {
+function git(args, { allowFailure = false } = {}) {
   const result = spawnSync('git', ['-c', `safe.directory=${checkoutRoot}`, ...args], {
     cwd: checkoutRoot,
     encoding: 'utf8',
     windowsHide: true,
-    timeout: timeoutMs,
+    timeout: 120000,
     maxBuffer: 4 * 1024 * 1024,
   });
   if (result.error)
     fail(`Cannot run git: ${result.error.message}`, 'Install Git and reopen the terminal');
 
   if (!allowFailure && result.status !== 0) {
-    const detail = String(result.stderr || result.stdout || '')
-      .trim()
-      .split(/\r?\n/)
-      .filter(Boolean)
-      .pop();
+    const detail = lastLine(result.stderr || result.stdout);
     fail(
       `git ${args[0]} failed (exit ${result.status})${detail ? `: ${detail.slice(0, 300)}` : ''}`,
       `git -C "${checkoutRoot}" ${args.join(' ')}`,
@@ -1084,12 +1074,9 @@ function assertUpgradeReady(official) {
     .stdout.trim()
     .split(/\r?\n/)
     .filter(Boolean);
+  const origin = origins.length === 1 ? repositorySlug(origins[0]) : null;
 
-  if (
-    origins.length !== 1 ||
-    !repositorySlug(origins[0]) ||
-    repositorySlug(origins[0]).toLowerCase() !== official.toLowerCase()
-  ) {
+  if (!origin || origin.toLowerCase() !== official.toLowerCase()) {
     fail(
       `origin must point to the official ${official} repository`,
       `git -C "${checkoutRoot}" remote set-url origin https://github.com/${official}.git`,
@@ -1271,35 +1258,40 @@ function installHosts(hosts) {
   syncHosts(hosts);
 }
 
-async function installCommand({ targets, skillsDir }) {
-  const pkg = readPackage();
-  process.stdout.write(`${bold(`lspc ${pkg.version}`)}\n${dim(`Checkout: ${checkoutRoot}`)}\n`);
+function printHeader(version) {
+  process.stdout.write(`${bold(`lspc ${version}`)}\n${dim(`Checkout: ${checkoutRoot}`)}\n`);
+}
 
-  checkNode(pkg);
-
-  const { hosts, notices } = chooseHosts({ targets, skillsDir });
-  for (const notice of notices) step('!', notice);
-
+// Sync the hosts, link the lspc command and record the install, then print the next steps.
+function finishInstall(hosts, version) {
   installHosts(hosts);
-  ensureLink(pkg.version);
+  ensureLink(version);
   writeJson(installRecordFile, {
-    version: pkg.version,
+    version,
     root: checkoutRoot,
     installedAt: new Date().toISOString(),
   });
   step('✓', 'Install record written', installRecordFile);
   summary(hosts);
+}
+
+async function installCommand({ targets, skillsDir }) {
+  const pkg = readPackage();
+  printHeader(pkg.version);
+
+  checkNode(pkg);
+
+  finishInstall(chooseHosts({ targets, skillsDir }), pkg.version);
   return 0;
 }
 
 async function upgradeCommand({ targets, skillsDir }) {
   let pkg = readPackage();
   const from = pkg.version;
-  process.stdout.write(`${bold(`lspc ${from}`)}\n${dim(`Checkout: ${checkoutRoot}`)}\n`);
+  printHeader(from);
 
   const official = officialRepository(pkg);
-  const { hosts, notices } = chooseHosts({ targets, skillsDir });
-  for (const notice of notices) step('!', notice);
+  const hosts = chooseHosts({ targets, skillsDir });
   assertUpgradeReady(official);
   const tag = await latestReleaseTag(official);
   const targetVersion = stableTagVersion(tag);
@@ -1327,15 +1319,7 @@ async function upgradeCommand({ targets, skillsDir }) {
   }
 
   pkg = readPackage();
-  installHosts(hosts);
-  ensureLink(pkg.version);
-  writeJson(installRecordFile, {
-    version: pkg.version,
-    root: checkoutRoot,
-    installedAt: new Date().toISOString(),
-  });
-  step('✓', 'Install record written', installRecordFile);
-  summary(hosts);
+  finishInstall(hosts, pkg.version);
   return 0;
 }
 
@@ -1359,7 +1343,7 @@ async function stopRunningDaemon() {
 
 async function uninstallCommand({ targets, all, skillsDir }) {
   const pkg = readPackage();
-  process.stdout.write(`${bold(`lspc ${pkg.version}`)}\n${dim(`Checkout: ${checkoutRoot}`)}\n`);
+  printHeader(pkg.version);
 
   if (!all && !targets.length) {
     fail('Specify a host to uninstall or use --all', `node "${scriptFile}" uninstall --all`);
@@ -1370,12 +1354,7 @@ async function uninstallCommand({ targets, all, skillsDir }) {
   const records = readHostRecords();
   const requested = [...new Set(targets.map(presetName))];
 
-  if (skillsDir && !requested.includes(fallbackPreset)) {
-    fail(
-      `--skills is only valid with --target ${fallbackPreset}`,
-      `Drop --skills or add --target ${fallbackPreset}`,
-    );
-  }
+  assertSkillsTarget(requested, skillsDir);
   if (skillsDir && !path.isAbsolute(skillsDir)) {
     fail(
       `--skills must be an absolute path; found ${skillsDir}`,
@@ -1385,27 +1364,20 @@ async function uninstallCommand({ targets, all, skillsDir }) {
 
   let hosts = [];
   if (all) {
-    hosts = records.map((record) => ({
-      target: record.target,
-      root: record.root,
-      manifest: record.manifest,
-      record: record.file,
-    }));
+    hosts = [...records];
 
     // Also cover manifests whose host record was deleted by hand.
     for (const preset of presetNames.filter((name) => presets[name].skills)) {
       const manifest = path.join(manifestsDir, presets[preset].manifest);
       if (!fs.existsSync(manifest) || hosts.some((host) => samePath(host.manifest, manifest)))
         continue;
-      const host = buildHost(preset, defaultRoot(preset));
-      hosts.push({ ...host, record: hostRecordPath(host.manifest) });
+      hosts.push(withRecordPath(buildHost(preset, defaultRoot(preset))));
     }
   } else {
     for (const preset of requested) {
       if (preset === fallbackPreset) {
         if (skillsDir) {
-          const host = buildHost(fallbackPreset, skillsDir);
-          hosts.push({ ...host, record: hostRecordPath(host.manifest) });
+          hosts.push(withRecordPath(buildHost(fallbackPreset, skillsDir)));
           continue;
         }
 
@@ -1417,25 +1389,13 @@ async function uninstallCommand({ targets, all, skillsDir }) {
           );
         }
 
-        hosts.push({
-          target: fallbackPreset,
-          root: custom[0].root,
-          manifest: custom[0].manifest,
-          record: custom[0].file,
-        });
+        hosts.push(custom[0]);
       } else {
         const matching = records.filter((record) => record.target === preset);
         if (matching.length) {
-          for (const record of matching)
-            hosts.push({
-              target: preset,
-              root: record.root,
-              manifest: record.manifest,
-              record: record.file,
-            });
+          hosts.push(...matching);
         } else {
-          const host = buildHost(preset, defaultRoot(preset));
-          hosts.push({ ...host, record: hostRecordPath(host.manifest) });
+          hosts.push(withRecordPath(buildHost(preset, defaultRoot(preset))));
         }
       }
     }
@@ -1508,7 +1468,7 @@ async function uninstallCommand({ targets, all, skillsDir }) {
 
 async function syncCommand() {
   const pkg = readPackage();
-  process.stdout.write(`${bold(`lspc ${pkg.version}`)}\n${dim(`Checkout: ${checkoutRoot}`)}\n`);
+  printHeader(pkg.version);
 
   const records = readHostRecords();
   if (!records.length) {

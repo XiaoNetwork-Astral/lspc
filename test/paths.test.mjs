@@ -24,9 +24,9 @@ function upperDrive(value) {
   return value.replace(/^([a-z]):/, (_, drive) => `${drive.toUpperCase()}:`);
 }
 
-function assertBadLocation(spec, part, options) {
+function assertBadLocation(spec, part) {
   assert.throws(
-    () => parseLocation(spec, options),
+    () => parseLocation(spec),
     (error) =>
       error instanceof LocationError &&
       error.code === 'BAD_LOCATION' &&
@@ -287,38 +287,25 @@ test('parseLocation accepts file, file:line, and file:line:column forms', () => 
   });
 });
 
-test('parseLocation does not mistake win32 drive prefixes for separators', () => {
-  assert.deepEqual(parseLocation(String.raw`C:\a.ts:3:4`, { platform: 'win32' }), {
+test('parseLocation does not mistake drive prefixes for position separators', () => {
+  assert.deepEqual(parseLocation(String.raw`C:\a.ts:3:4`), {
     file: String.raw`C:\a.ts`,
     line: 3,
     column: 4,
   });
-  assert.deepEqual(parseLocation('C:/a.ts:3', { platform: 'win32' }), {
+  assert.deepEqual(parseLocation('C:/a.ts:3'), {
     file: 'C:/a.ts',
     line: 3,
     column: undefined,
   });
-  assert.deepEqual(parseLocation('c:a.ts', { platform: 'win32' }), {
+  assert.deepEqual(parseLocation('c:a.ts'), {
     file: 'c:a.ts',
     line: undefined,
     column: undefined,
   });
-  assert.deepEqual(parseLocation('c:a.ts:3', { platform: 'win32' }), {
+  assert.deepEqual(parseLocation('c:a.ts:3'), {
     file: 'c:a.ts',
     line: 3,
-    column: undefined,
-  });
-});
-
-test('parseLocation applies the drive-prefix rule on POSIX too', () => {
-  assert.deepEqual(parseLocation(String.raw`C:\a.ts:3:4`, { platform: 'posix' }), {
-    file: String.raw`C:\a.ts`,
-    line: 3,
-    column: 4,
-  });
-  assert.deepEqual(parseLocation('c:a.ts', { platform: 'posix' }), {
-    file: 'c:a.ts',
-    line: undefined,
     column: undefined,
   });
 });

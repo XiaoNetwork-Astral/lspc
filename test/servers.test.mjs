@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathKey } from '../lib/paths.mjs';
 import { findRoot } from '../lib/resolve.mjs';
-import { BUILTIN_SERVERS, builtinServer } from '../lib/servers.mjs';
+import { BUILTIN_SERVERS } from '../lib/servers.mjs';
 
 const LANGUAGE_IDS = new Set([
   'typescript',
@@ -166,6 +166,12 @@ function pythonExecutable(venv, platform) {
   );
 }
 
+function serverById(id) {
+  const server = BUILTIN_SERVERS.find((entry) => entry.id === id);
+  assert.ok(server, `no catalog entry ${id}`);
+  return server;
+}
+
 test('the catalog and every entry are frozen', () => {
   assert.equal(Object.isFrozen(BUILTIN_SERVERS), true);
   for (const server of BUILTIN_SERVERS) {
@@ -182,15 +188,10 @@ test('no two catalog entries share an id', () => {
   assert.equal(new Set(ids).size, ids.length);
 });
 
-test('the catalog covers every row required by the design', () => {
+test('the catalog covers every expected server id and group', () => {
   assert.deepEqual(BUILTIN_SERVERS.map((server) => server.id).sort(), [...EXPECTED_IDS].sort());
   const groups = new Set(BUILTIN_SERVERS.map((server) => server.group));
   for (const group of EXPECTED_GROUPS) assert.ok(groups.has(group), `missing group ${group}`);
-});
-
-test('builtinServer returns an entry by id and undefined for an unknown id', () => {
-  assert.equal(builtinServer('gopls').id, 'gopls');
-  assert.equal(builtinServer('no-such-server'), undefined);
 });
 
 test('every extension key is a dot extension or a plain file name', () => {
@@ -233,7 +234,7 @@ test('the gopls catalog tiers prefer a go.work above a nearer go.mod', (t) => {
   writeFile(file, 'package main\n');
 
   const result = findRoot(file, {
-    markers: builtinServer('gopls').rootMarkers,
+    markers: serverById('gopls').rootMarkers,
     boundary: project,
     platform: process.platform,
   });
@@ -247,7 +248,7 @@ test('the roslyn glob markers find a csproj directory', (t) => {
   writeFile(file, 'class Program {}\n');
 
   const result = findRoot(file, {
-    markers: builtinServer('roslyn').rootMarkers,
+    markers: serverById('roslyn').rootMarkers,
     boundary: project,
     platform: process.platform,
   });
@@ -263,8 +264,8 @@ test('the typescript exclude markers skip a nearer deno project', (t) => {
   writeFile(file, '');
 
   const result = findRoot(file, {
-    markers: builtinServer('typescript').rootMarkers,
-    excludeMarkers: builtinServer('typescript').excludeMarkers,
+    markers: serverById('typescript').rootMarkers,
+    excludeMarkers: serverById('typescript').excludeMarkers,
     boundary: project,
     platform: process.platform,
   });
@@ -277,8 +278,8 @@ test('the deno catalog entry is a strict root', (t) => {
   writeFile(file, '');
 
   const result = findRoot(file, {
-    markers: builtinServer('deno').rootMarkers,
-    strict: builtinServer('deno').strictRoot,
+    markers: serverById('deno').rootMarkers,
+    strict: serverById('deno').strictRoot,
     boundary: project,
     platform: process.platform,
   });
@@ -293,7 +294,7 @@ test('rust-analyzer climbs to an outer Cargo workspace', (t) => {
   writeFile(path.join(member, 'Cargo.toml'), '[package]\nname = "member"\nversion = "0.1.0"\n');
   writeFile(file, 'fn main() {}\n');
 
-  const root = builtinServer('rust-analyzer').resolveRoot(file, {
+  const root = serverById('rust-analyzer').resolveRoot(file, {
     projectDir: project,
     platform: process.platform,
   });
@@ -308,7 +309,7 @@ test('rust-analyzer crosses intermediate directories without a Cargo.toml', (t) 
   writeFile(path.join(member, 'Cargo.toml'), '[package]\nname = "member"\nversion = "0.1.0"\n');
   writeFile(file, 'fn main() {}\n');
 
-  const root = builtinServer('rust-analyzer').resolveRoot(file, {
+  const root = serverById('rust-analyzer').resolveRoot(file, {
     projectDir: project,
     platform: process.platform,
   });
@@ -326,7 +327,7 @@ test('rust-analyzer ignores commented-out and dotted workspace tables', (t) => {
   writeFile(path.join(member, 'Cargo.toml'), '[package]\nname = "member"\n');
   writeFile(file, 'fn main() {}\n');
 
-  const root = builtinServer('rust-analyzer').resolveRoot(file, {
+  const root = serverById('rust-analyzer').resolveRoot(file, {
     projectDir: project,
     platform: process.platform,
   });
@@ -349,7 +350,7 @@ test('jdtls follows a nested Maven module chain to the outermost POM', (t) => {
   writeFile(path.join(api, 'pom.xml'), '<project />\n');
   writeFile(file, 'class App {}\n');
 
-  const root = builtinServer('jdtls').resolveRoot(file, {
+  const root = serverById('jdtls').resolveRoot(file, {
     projectDir: project,
     platform: process.platform,
   });
@@ -364,7 +365,7 @@ test('jdtls stops the Maven chain when a parent does not list the child', (t) =>
   writeFile(path.join(service, 'pom.xml'), '<project />\n');
   writeFile(file, 'class App {}\n');
 
-  const root = builtinServer('jdtls').resolveRoot(file, {
+  const root = serverById('jdtls').resolveRoot(file, {
     projectDir: project,
     platform: process.platform,
   });
@@ -379,7 +380,7 @@ test('jdtls prefers a Gradle settings file above a nearer build file', (t) => {
   writeFile(path.join(service, 'build.gradle'), "plugins { id 'java' }\n");
   writeFile(file, 'class App {}\n');
 
-  const root = builtinServer('jdtls').resolveRoot(file, {
+  const root = serverById('jdtls').resolveRoot(file, {
     projectDir: project,
     platform: process.platform,
   });
@@ -394,10 +395,10 @@ test('typescript and vtsls prepare hooks find the workspace TypeScript lib', (t)
   writeFile(path.join(root, 'src', 'index.ts'), '');
 
   const ctx = { root, projectDir: project, env: {}, platform: process.platform };
-  const typescript = builtinServer('typescript').prepare(ctx).initializationOptions.tsserver;
+  const typescript = serverById('typescript').prepare(ctx).initializationOptions.tsserver;
   assert.equal(typescript.path, lib);
   assert.equal(typescript.useSyntaxServer, 'never');
-  const vtsls = builtinServer('vtsls').prepare(ctx);
+  const vtsls = serverById('vtsls').prepare(ctx);
   assert.equal(vtsls.initializationOptions.typescript.tsdk, lib);
   assert.equal(vtsls.settings.typescript.tsdk, lib);
   assert.equal(vtsls.initializationOptions.typescript.tsserver.useSyntaxServer, 'never');
@@ -410,10 +411,10 @@ test('the typescript prepare hooks disable the syntax server without a workspace
   writeFile(path.join(root, 'main.mjs'), 'export const value = 1;\n');
 
   const ctx = { root, projectDir: project, env: {}, platform: process.platform };
-  const initializationOptions = builtinServer('typescript').prepare(ctx).initializationOptions;
+  const initializationOptions = serverById('typescript').prepare(ctx).initializationOptions;
   assert.deepEqual(initializationOptions, { tsserver: { useSyntaxServer: 'never' } });
 
-  const vtsls = builtinServer('vtsls').prepare(ctx);
+  const vtsls = serverById('vtsls').prepare(ctx);
   assert.deepEqual(vtsls.initializationOptions, {
     typescript: { tsserver: { useSyntaxServer: 'never' } },
   });
@@ -431,7 +432,7 @@ test('python prepare hooks prefer VIRTUAL_ENV and fall back to a local venv', (t
   writeFile(localPython, '');
   writeFile(path.join(root, 'main.py'), '');
 
-  const withVirtual = builtinServer('pyright').prepare({
+  const withVirtual = serverById('pyright').prepare({
     root,
     projectDir: project,
     env: { VIRTUAL_ENV: virtualEnv },
@@ -439,7 +440,7 @@ test('python prepare hooks prefer VIRTUAL_ENV and fall back to a local venv', (t
   });
   assert.equal(withVirtual.settings.python.pythonPath, virtualPython);
 
-  const fallback = builtinServer('pylsp').prepare({
+  const fallback = serverById('pylsp').prepare({
     root,
     projectDir: project,
     env: {},
@@ -459,7 +460,7 @@ test('the jdtls prepare hook derives a stable cache data directory', (t) => {
     .digest('hex')
     .slice(0, 12);
 
-  const overrides = builtinServer('jdtls').prepare({
+  const overrides = serverById('jdtls').prepare({
     root,
     projectDir: project,
     env: {},
@@ -470,6 +471,6 @@ test('the jdtls prepare hook derives a stable cache data directory', (t) => {
 });
 
 test('intelephense disables telemetry in its initialization options', () => {
-  const server = builtinServer('intelephense');
+  const server = serverById('intelephense');
   assert.deepEqual(server.initializationOptions, { telemetry: { enabled: false } });
 });

@@ -48,7 +48,7 @@ function profile(t) {
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(prefix, { recursive: true });
   fs.mkdirSync(bin, { recursive: true });
-  return { root, home, prefix, bin };
+  return { home, prefix, bin };
 }
 
 // Keep PATH restricted to the temporary launcher directory plus the tools the

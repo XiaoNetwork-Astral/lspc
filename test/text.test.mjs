@@ -9,7 +9,6 @@ import {
   endPosition,
   excerpt,
   findIdentifier,
-  lineText,
   splitLines,
   stripBom,
   utf16ToColumn,
@@ -29,16 +28,6 @@ test('splitLines splits CRLF, CR, and LF and keeps a trailing empty line', () =>
   assert.deepEqual(splitLines('a\r\r\nb'), ['a', '', 'b']);
   assert.deepEqual(splitLines(''), ['']);
   assert.deepEqual(splitLines('\n'), ['', '']);
-});
-
-test('lineText returns 0-based line content and undefined when out of range', () => {
-  const text = 'alpha\r\nbeta\ngamma\r';
-  assert.equal(lineText(text, 0), 'alpha');
-  assert.equal(lineText(text, 1), 'beta');
-  assert.equal(lineText(text, 2), 'gamma');
-  assert.equal(lineText(text, 3), '');
-  assert.equal(lineText(text, 4), undefined);
-  assert.equal(lineText(text, -1), undefined);
 });
 
 test('columnToUtf16 maps ASCII code-point columns and clamps past the end', () => {

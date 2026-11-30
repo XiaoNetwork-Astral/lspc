@@ -10,66 +10,20 @@
  */
 
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { connect, daemonRecordPath, endpointPath } from '../lib/ipc.mjs';
+import { daemonRecordPath } from '../lib/ipc.mjs';
+import { daemonPid, endpointIsAbsent, runCli } from './e2e/helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BIN = path.join(ROOT, 'bin', 'lspc.mjs');
 const FAKE_SERVER = path.join(ROOT, 'test', 'helpers', 'fake-lsp-server.mjs');
 const IS_WINDOWS = process.platform === 'win32';
 const KILLED_NOTE = 'was killed instead of stopping';
-
-function runCli(args, { env, cwd, timeoutMs = 40_000 }) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [BIN, ...args], {
-      cwd,
-      env,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.setEncoding('utf8');
-    child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk;
-    });
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`lspc ${args.join(' ')} timed out\nstdout: ${stdout}\nstderr: ${stderr}`));
-    }, timeoutMs);
-    child.on('error', (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on('close', (code, signal) => {
-      clearTimeout(timer);
-      resolve({ code, signal, stdout, stderr });
-    });
-  });
-}
-
-async function endpointIsAbsent(home) {
-  const connection = await connect(endpointPath({ home }));
-  if (connection === null) return true;
-  connection.close();
-  return false;
-}
-
-function daemonPid(stdout) {
-  const match = /^daemon\s+pid (\d+)/m.exec(stdout);
-  assert.ok(match !== null, `no daemon pid in:\n${stdout}`);
-  return Number(match[1]);
-}
 
 function countOccurrences(text, needle) {
   return text.split(needle).length - 1;
@@ -163,7 +117,7 @@ function createFixture(t, { blockHome = false } = {}) {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  return { root, home, project, env };
+  return { home, project, env };
 }
 
 test('LSPC_DAEMON=off answers a definition in the CLI process and leaves no daemon', async (t) => {

@@ -9,7 +9,6 @@
 #   ./cleanup.sh -h | --help
 set -eu
 
-official_slug='https://github.com/XiaoNetwork-Astral/lspc'
 install_command='curl -fsSL https://github.com/XiaoNetwork-Astral/lspc/releases/latest/download/installer.sh | bash'
 usage_hint='Usage: cleanup.sh [-h | --help]'
 
@@ -246,7 +245,8 @@ fi
 # When npm owns the global package, let npm remove the link and its launchers
 # together. Confirmed leftovers are still deleted directly below.
 if [ -n "$npm_prefix" ]; then
-  for package_link in "$npm_prefix/node_modules/lspc" "$npm_prefix/lib/node_modules/lspc"; do
+  package_links=("$npm_prefix/node_modules/lspc" "$npm_prefix/lib/node_modules/lspc")
+  for package_link in "${package_links[@]}"; do
     if ! is_lspc_package "$package_link"; then continue; fi
     if command -v npm >/dev/null 2>&1; then
       npm uninstall -g lspc --ignore-scripts --no-fund --no-audit >/dev/null 2>&1 || true
@@ -256,7 +256,7 @@ if [ -n "$npm_prefix" ]; then
     fi
   done
 
-  for package_link in "$npm_prefix/node_modules/lspc" "$npm_prefix/lib/node_modules/lspc"; do
+  for package_link in "${package_links[@]}"; do
     if ! is_lspc_package "$package_link"; then continue; fi
     rm -rf -- "$package_link"
     step_ok 'Removed the global lspc link' "$package_link"

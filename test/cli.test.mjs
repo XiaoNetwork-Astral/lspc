@@ -7,7 +7,6 @@
  */
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,43 +16,10 @@ import { fileURLToPath } from 'node:url';
 import { COMMANDS, commandHelp, parse, rootHelp } from '../lib/cli.mjs';
 import { isTrusted } from '../lib/config.mjs';
 import { LspcError } from '../lib/errors.mjs';
+import { runCli } from './e2e/helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BIN = path.join(ROOT, 'bin', 'lspc.mjs');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-
-function runCli(args, { env = process.env, cwd = ROOT, timeoutMs = 20_000 } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [BIN, ...args], {
-      cwd,
-      env,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.setEncoding('utf8');
-    child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk;
-    });
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`lspc ${args.join(' ')} timed out\nstdout: ${stdout}\nstderr: ${stderr}`));
-    }, timeoutMs);
-    child.on('error', (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on('close', (code, signal) => {
-      clearTimeout(timer);
-      resolve({ code, signal, stdout, stderr });
-    });
-  });
-}
 
 function assertUsage(callback, pattern) {
   assert.throws(callback, (error) => {
@@ -62,10 +28,6 @@ function assertUsage(callback, pattern) {
     assert.match(error.message, pattern);
     return true;
   });
-}
-
-function visibleCommands() {
-  return COMMANDS.filter((command) => command.hidden !== true);
 }
 
 test('every alias parses to its canonical command', () => {
@@ -167,9 +129,9 @@ test('invalid integers and severities are usage errors', () => {
   assert.equal(parse(['diagnostics', 'a', '--severity=ERROR']).options.severity, 'error');
 });
 
-test('root help lists every non-hidden command and the location forms', () => {
+test('root help lists every command and the location forms', () => {
   const help = rootHelp();
-  for (const command of visibleCommands()) {
+  for (const command of COMMANDS) {
     const pattern = new RegExp(`^  ${command.name}\\b`, 'm');
     assert.match(help, pattern, command.name);
   }
@@ -180,8 +142,6 @@ test('root help lists every non-hidden command and the location forms', () => {
 });
 
 test('daemon is a visible command whose help says when to run it', () => {
-  const daemon = COMMANDS.find((command) => command.name === 'daemon');
-  assert.equal(daemon.hidden, undefined);
   assert.match(rootHelp(), /^  daemon\b/m);
 
   const help = commandHelp('daemon').replace(/\s+/g, ' ');

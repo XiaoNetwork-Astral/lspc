@@ -1,25 +1,31 @@
 /**
- * Shared plumbing for the real-language-server end-to-end tests. This module
- * owns the CLI child-process runner, fixture copying, temporary workspace
- * lifecycle, source-position lookup, and the devDependency/skip checks. It
- * knows nothing about what each fixture declares or which LSP features are
- * expected.
+ * Shared plumbing for the tests that drive the real `lspc` CLI in a child
+ * process: the runner, the daemon checks, fixture copying, the temporary
+ * workspace lifecycle, source-position lookup, and the devDependency/skip
+ * checks. The real-language-server tests use all of it; the CLI test uses only
+ * the runner, and the daemon and containment tests use the runner and the
+ * daemon checks. It knows nothing about what each fixture declares or which LSP
+ * features are expected.
  */
 
+import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
-export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const BIN = path.join(ROOT, 'bin', 'lspc.mjs');
-export const FIXTURES = path.join(ROOT, 'test', 'fixtures', 'e2e');
+import { connect, endpointPath } from '../../lib/ipc.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const BIN = path.join(ROOT, 'bin', 'lspc.mjs');
+const FIXTURES = path.join(ROOT, 'test', 'fixtures', 'e2e');
 
 const LOCAL_BIN = path.join(ROOT, 'node_modules', '.bin');
 
 /** The environment every CLI call gets: the fixture's home plus this repo's bins. */
-export function environment(home) {
+function environment(home) {
   return {
     ...process.env,
     LSPC_HOME: home,
@@ -41,7 +47,7 @@ export function missingServer(command) {
 }
 
 /** Runs `bin/lspc.mjs` and collects its output without ever waiting forever. */
-export function runCli(args, { env, cwd, timeoutMs = 60_000 } = {}) {
+export function runCli(args, { env, cwd = ROOT, timeoutMs = 60_000 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [BIN, ...args], {
       cwd,
@@ -76,6 +82,21 @@ export function runCli(args, { env, cwd, timeoutMs = 60_000 } = {}) {
   });
 }
 
+/** The pid on the `daemon pid N` line of `lspc servers` output. */
+export function daemonPid(stdout) {
+  const match = /^daemon\s+pid (\d+)/m.exec(stdout);
+  assert.ok(match !== null, `no daemon pid in:\n${stdout}`);
+  return Number(match[1]);
+}
+
+/** True when nothing is listening on the endpoint of `home`. */
+export async function endpointIsAbsent(home) {
+  const connection = await connect(endpointPath({ home }));
+  if (connection === null) return true;
+  connection.close();
+  return false;
+}
+
 /**
  * Creates a private LSPC_HOME and copies one fixture under `<root>/project`.
  * The caller removes it with `removeWorkspace` after stopping the daemon.
@@ -86,7 +107,7 @@ export function createWorkspace(fixture) {
   const project = path.join(root, 'project');
   fs.mkdirSync(home, { recursive: true });
   fs.cpSync(path.join(FIXTURES, fixture), project, { recursive: true });
-  return { root, home, project, env: environment(home) };
+  return { root, project, env: environment(home) };
 }
 
 /** Copies a second fixture beside an existing workspace's project. */
@@ -97,11 +118,11 @@ export function addProject(workspace, fixture) {
 }
 
 /** Stops the workspace's daemon, then deletes its temporary tree. */
-export async function removeWorkspace(workspace, cwd) {
+export async function removeWorkspace(workspace) {
   if (workspace === undefined) return;
   try {
     await runCli(['stop'], {
-      cwd: cwd ?? workspace.project,
+      cwd: workspace.project,
       env: workspace.env,
       timeoutMs: 20_000,
     });
@@ -111,19 +132,12 @@ export async function removeWorkspace(workspace, cwd) {
   fs.rmSync(workspace.root, { recursive: true, force: true });
 }
 
-/** Finds the 1-based line and code-point column of the Nth `snippet`. */
-export function locate(project, relativeFile, snippet, occurrence = 1) {
+/** Finds the 1-based line and code-point column of the first `snippet` in a project file. */
+export function locate(project, relativeFile, snippet) {
   const file = path.join(project, relativeFile);
   const text = fs.readFileSync(file, 'utf8');
-  let index = -1;
-  let from = 0;
-  for (let found = 0; found < occurrence; found += 1) {
-    index = text.indexOf(snippet, from);
-    if (index < 0) {
-      throw new Error(`${JSON.stringify(snippet)} #${occurrence} is not in ${relativeFile}`);
-    }
-    from = index + snippet.length;
-  }
+  const index = text.indexOf(snippet);
+  if (index < 0) throw new Error(`${JSON.stringify(snippet)} is not in ${relativeFile}`);
 
   const before = text.slice(0, index);
   const line = before.split(/\r\n|\r|\n/).length;
@@ -141,9 +155,9 @@ export function instancePids(stdout) {
   return pids;
 }
 
-/** Waits until `pid` no longer exists; returns false when it outlives the timeout. */
-export async function waitForProcessGone(pid, { timeoutMs = 10_000, intervalMs = 50 } = {}) {
-  const deadline = Date.now() + timeoutMs;
+/** Waits until `pid` no longer exists; returns false when it outlives the 10 s deadline. */
+export async function waitForProcessGone(pid) {
+  const deadline = Date.now() + 10_000;
   for (;;) {
     try {
       process.kill(pid, 0);
@@ -151,6 +165,6 @@ export async function waitForProcessGone(pid, { timeoutMs = 10_000, intervalMs =
       return true;
     }
     if (Date.now() >= deadline) return false;
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    await delay(50);
   }
 }
