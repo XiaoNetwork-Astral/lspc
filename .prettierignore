@@ -1,10 +1,11 @@
-# Markdown and documentation are intentionally left as-is.
-*.md
-
-# Bundled skills and local agent tooling.
-skill/
+# Local agent tooling and notes that never enter the repository.
+.agent/
 .claude/
 .tmp/
+AGENTS.md
+CLAUDE.md
+DRAFT.md
+CHAT-*.md
 
 # Dependencies and generated lockfile.
 node_modules/
