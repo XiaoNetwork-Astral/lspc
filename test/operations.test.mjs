@@ -416,6 +416,23 @@ test('resolves --language against the server group from status', async (t) => {
   assert.equal(fixture.manager.statusCalls.length, 1);
 });
 
+test('a status error while matching --language is reported instead of NO_SERVER', async (t) => {
+  const fixture = await createFixture(t);
+  const client = await fixture.server(
+    fakeConfig({ capabilities: { workspaceSymbolProvider: true } }),
+    { id: 'pyright' },
+  );
+  fixture.manager.setRunning([client]);
+  fixture.manager.setStatus(() => {
+    throw new LspcError('CONFIG_ERROR', 'invalid .lspc.json at project root');
+  });
+
+  const result = await run(fixture, 'workspace-symbols', ['parse'], { language: 'go' });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stderr, 'error: CONFIG_ERROR: invalid .lspc.json at project root\n');
+  assert.equal(fixture.manager.statusCalls.length, 1);
+});
+
 test('fails workspace symbols with NO_SERVER and a --file hint when nothing runs', async (t) => {
   const fixture = await createFixture(t);
   fixture.manager.setRunning([]);
@@ -1318,7 +1335,6 @@ test('prints the empty result sentence for commands without matches', async (t) 
 test('renders servers without --file from a hand-written status object', async (t) => {
   const fixture = await createFixture(t);
   const status = {
-    daemon: { pid: 111, version: '0.1.0', startedAt: '2026-11-09T00:00:00.000Z' },
     servers: [
       {
         id: 'typescript',
@@ -1375,7 +1391,11 @@ test('renders servers without --file from a hand-written status object', async (
   };
   fixture.manager.setStatus(status);
 
-  const result = await run(fixture, 'servers');
+  // The daemon line comes from the request, which the daemon fills in, not from the status.
+  const result = await execute(fixture.manager, {
+    ...request(fixture, 'servers'),
+    daemon: { pid: 111, version: '0.1.0', startedAt: '2026-11-09T00:00:00.000Z' },
+  });
   assert.equal(result.exitCode, 0);
   assert.equal(
     result.stdout,
@@ -1396,7 +1416,6 @@ test('renders servers for one file with a not-used section', async (t) => {
   const fixture = await createFixture(t);
   const app = await fixture.write('src/app.ts', APP_SOURCE);
   const status = {
-    daemon: { pid: 111, version: '0.1.0', startedAt: '2026-11-09T00:00:00.000Z' },
     servers: [
       {
         id: 'typescript',

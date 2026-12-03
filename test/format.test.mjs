@@ -189,16 +189,16 @@ test('renders a hierarchical symbol tree with depth and two-space indentation', 
     ],
   };
 
-  assert.deepEqual(formatSymbols(result), [
+  assert.deepEqual(formatSymbols(result, { limit: 50 }), [
     'interface Options  1:1-3:2',
     'function parseArgs  4:1-7:2',
     '  variable result  5:3',
   ]);
-  assert.deepEqual(formatSymbols(result, { depth: 1 }), [
+  assert.deepEqual(formatSymbols(result, { depth: 1, limit: 50 }), [
     'interface Options  1:1-3:2',
     'function parseArgs  4:1-7:2',
   ]);
-  assert.deepEqual(formatSymbols(result, { depth: 2 }), [
+  assert.deepEqual(formatSymbols(result, { depth: 2, limit: 50 }), [
     'interface Options  1:1-3:2',
     'function parseArgs  4:1-7:2',
     '  variable result  5:3',
@@ -221,7 +221,7 @@ test('renders flat symbols with their container name', () => {
       },
     ],
   };
-  assert.deepEqual(formatSymbols(result), ['function parseArgs  4:10-7:2  (util)']);
+  assert.deepEqual(formatSymbols(result, { limit: 50 }), ['function parseArgs  4:10-7:2  (util)']);
 });
 
 test('renders workspace symbols with positions, containers, and missing ranges', () => {
@@ -368,8 +368,8 @@ test('renders the restart line with singular and plural instances', () => {
 });
 
 test('renders server status without a file', () => {
+  const daemon = { pid: 111, version: '0.1.0', startedAt: '2026-11-09T00:00:00.000Z' };
   const status = {
-    daemon: { pid: 111, version: '0.1.0', startedAt: '2026-11-09T00:00:00.000Z' },
     servers: [
       {
         id: 'typescript',
@@ -406,7 +406,7 @@ test('renders server status without a file', () => {
     disabled: ['eslint'],
   };
 
-  assert.deepEqual(formatServers(status, { cwd: CWD }), [
+  assert.deepEqual(formatServers(status, { cwd: CWD, daemon }), [
     'daemon  pid 111  version 0.1.0  started 2026-11-09T00:00:00.000Z',
     'typescript (typescript)  builtin  tsserver',
     '  running  .  pid 222  up 1m 5s  2 open  indexing: Indexing  restarts 2',
@@ -416,8 +416,8 @@ test('renders server status without a file', () => {
 });
 
 test('renders server status for one file with a not-used section', () => {
+  const daemon = { pid: 111, version: '0.1.0', startedAt: '2026-11-09T00:00:00.000Z' };
   const status = {
-    daemon: { pid: 111, version: '0.1.0', startedAt: '2026-11-09T00:00:00.000Z' },
     servers: [
       {
         id: 'typescript',
@@ -445,10 +445,33 @@ test('renders server status for one file with a not-used section', () => {
     disabled: [],
   };
 
-  assert.deepEqual(formatServers(status, { cwd: CWD, file: file('src', 'a.ts') }), [
+  assert.deepEqual(formatServers(status, { cwd: CWD, file: file('src', 'a.ts'), daemon }), [
     'typescript (typescript)  builtin  tsserver',
     'not used:',
     '  deno: excluded by deno.json',
+  ]);
+});
+
+test('names the missing install hint for a server that is not installed', () => {
+  const status = {
+    servers: [
+      {
+        id: 'deno',
+        group: 'deno',
+        enabled: true,
+        source: 'global',
+        executable: null,
+        installHint: '',
+        instances: [],
+      },
+    ],
+    disabled: [],
+  };
+
+  assert.deepEqual(formatServers(status, { cwd: CWD }), [
+    'daemon  not running',
+    'deno (deno)  global  not installed: no install hint',
+    'disabled: none',
   ]);
 });
 
