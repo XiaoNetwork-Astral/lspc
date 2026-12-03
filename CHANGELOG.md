@@ -5,6 +5,20 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Short forms for options: `-C` (`--cwd`), `-p` (`--project`), `-n` (`--limit`), `-t` (`--timeout`), `-v` (`--version`), `-s` (`--symbol`, and `--severity` for `diagnostics`), `-k` (`--occurrence`), `-x` (`--exclude-declaration`), `-i`, `-o` and `-b` (`--incoming`, `--outgoing`, `--both`), `-d` (`--depth`), `-f` (`--file`) and `-l` (`--language`). A short option takes its value as the next argument, as in `-n 100`.
+- `--severity` accepts any prefix that names one level, such as `e` or `warn`.
+
+### Changed
+
+- `LSPC_IDLE_TIMEOUT` also sets how long an unused language server keeps running, which used to be a fixed 30 minutes. `0` now keeps the daemon and its servers running until `lspc stop`; it used to stop the daemon as soon as it was idle.
+- `diagnostics` keeps waiting while a language server reports work in progress, such as jdtls importing a Gradle project, for up to 90 seconds per command. A file that still cannot be checked prints `not checked (<server> is still busy: <task>)` and the command exits with code 3, where it used to print `no diagnostics` and exit with 0. The note about possibly stale results now points to `--timeout`.
+
+### Fixed
+
+- jdtls starts its Gradle daemons in a registry of its own under `~/.lspc/cache/gradle-daemon`, set through `JDK_JAVA_OPTIONS`. A command-line Gradle build can no longer run inside one of those daemons and end when lspc stops.
+
 ## [0.1.0] - 2026-11-30
 
 ### Added

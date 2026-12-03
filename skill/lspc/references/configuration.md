@@ -54,4 +54,6 @@ The field names match Claude Code's `.lsp.json`, so an entry from a Claude Code 
 
 String values may use `${LSPC_PROJECT_DIR}`, `${LSPC_HOME}`, `${LSPC_CONFIG_DIR}` (the directory of the file the entry is in), and `${env:NAME}`. `${CLAUDE_PROJECT_DIR}` and `${CLAUDE_PLUGIN_ROOT}` are accepted as aliases of the project and config directories.
 
+A built-in server may set environment variables of its own; a variable in your `env` replaces it. jdtls is one: LSPC adds `-Dorg.gradle.daemon.registry.base=$LSPC_HOME/cache/gradle-daemon` to `JDK_JAVA_OPTIONS`, so command-line Gradle builds never run inside the Gradle daemons that jdtls starts. If you set `JDK_JAVA_OPTIONS` for jdtls, include that option yourself.
+
 Run `lspc restart` after changing configuration so running servers pick it up.

@@ -11,7 +11,7 @@ Use a plain text search for words and strings. Use `lspc` for questions about pr
 
 ## Commands
 
-Every position-based command takes a location: `path:LINE:COL`, `path:LINE --symbol NAME`, or `path --symbol NAME`. Lines and columns start at 1 and count characters as you see them in the file. Naming the symbol is the most reliable form: `--symbol` finds it on the given line; with no line it looks among the file's declarations, then at its first use, so an imported name works too.
+Every position-based command takes a location: `path:LINE:COL`, `path:LINE --symbol NAME`, or `path --symbol NAME`. Lines and columns start at 1 and count characters as you see them in the file. Naming the symbol is the most reliable form: `--symbol` (`-s`) finds it on the given line; with no line it looks among the file's declarations, then at its first use, so an imported name works too.
 
 ```text
 lspc definition <loc>          where the symbol is defined          (alias: def)
@@ -25,15 +25,16 @@ lspc workspace-symbols <query> declarations across the project      (alias: wsym
 lspc diagnostics <file...>     errors and warnings, fresh from disk (alias: diag; --severity error)
 lspc servers [--file <file>]   which servers exist, are installed, apply, and are running
 lspc restart [serverId]        restart one server or all of them
+lspc stop                      stop the daemon and every language server
 ```
 
 `workspace-symbols` asks the servers that are already running; add `--file <any file of that language>` to start the right one first. `references --exclude-declaration` leaves out the definition itself.
 
-Shared options: `--limit N` (default 50 results), `--timeout MS`, `--cwd DIR`, and `--project DIR` when the project root is not the nearest directory containing `.git`. Run `lspc help <command>` for the rest.
+Shared options: `-n N` (`--limit`, default 50 results), `-t MS` (`--timeout`), `-C DIR` (`--cwd`), and `-p DIR` (`--project`) when the project root is not the nearest directory containing `.git`. Most other options have a one-letter form too; run `lspc help <command>` for the rest.
 
 ## Working with it
 
-- Pass the files you changed to `lspc diagnostics` after editing, and fix what it reports before moving on. It rereads the files from disk, so it always checks what you just wrote. The project's own build, type-check, and test commands remain the final word; `lspc` gives fast feedback between them.
+- Pass the files you changed to `lspc diagnostics` after editing, and fix what it reports before moving on. It rereads the files from disk, so it always checks what you just wrote. A file reported as `not checked` (exit code 3) had a server that was still busy, usually importing the project after it started; run the command again in a little while. A `diagnostics may be stale` note means the server sent nothing new within `--timeout`; a larger `--timeout` waits longer. The project's own build, type-check, and test commands remain the final word; `lspc` gives fast feedback between them.
 - Look up references before you rename, remove, or change the signature of a symbol, so every use gets updated.
 - The first call in a project starts the language server, which can take several seconds; large projects index for longer. A `note: ... still indexing` line means the results may be incomplete; run the command again shortly.
 - If every `lspc` call is as slow as the first, or a note says the previous daemon was killed, the harness is ending background processes when each command finishes. If the harness can run a long-lived background command, start `lspc daemon` there once; later calls reuse it.

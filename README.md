@@ -90,21 +90,21 @@ lspc workspace-symbols Config --file src/app.ts  # search declarations across th
 lspc diagnostics src/app.ts src/util.ts       # errors and warnings, read fresh from disk
 lspc servers                                  # which servers exist, are installed, and are running
 lspc restart [SERVER_ID]                      # restart one server or all of them
-lspc stop                                     # stop the background daemon
+lspc stop                                     # stop the background daemon and its language servers
 lspc daemon                                   # run the daemon in the foreground for hosts that end background processes
 ```
 
-A location is `path:LINE:COL`, `path:LINE --symbol NAME`, or `path --symbol NAME`; lines and columns start at 1 and count characters as they appear in the file. The first command starts a per-user background daemon, which starts each language server the first time a file needs it and exits after 30 idle minutes. For every option, see `lspc help <command>`
+A location is `path:LINE:COL`, `path:LINE --symbol NAME`, or `path --symbol NAME`; lines and columns start at 1 and count characters as they appear in the file. The first command starts a per-user background daemon, which starts each language server the first time a file needs it. The daemon and each server stop after 30 idle minutes; `LSPC_IDLE_TIMEOUT` changes that. Most options also have a one-letter form, such as `-n` for `--limit`; for every option, see `lspc help <command>`
 
 Output is plain text meant for an agent to read, and every location in it can be passed back to `lspc`. Errors go to stderr as `error: CODE: message`, and the exit code tells integrations what happened:
 
-| Exit code | Meaning                                                                             |
-| --------- | ----------------------------------------------------------------------------------- |
-| `0`       | Success, including an empty result                                                  |
-| `1`       | Bad arguments, a missing file, or a symbol that could not be found                  |
-| `2`       | No language server is installed or configured for the file, or it lacks the feature |
-| `3`       | The language server failed to start, crashed, timed out, or errored                 |
-| `4`       | The background daemon could not be reached                                          |
+| Exit code | Meaning                                                                                                                                        |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`       | Success, including an empty result                                                                                                             |
+| `1`       | Bad arguments, a missing file, or a symbol that could not be found                                                                             |
+| `2`       | No language server is installed or configured for the file, or it lacks the feature                                                            |
+| `3`       | The language server failed to start, crashed, timed out, or errored, or `diagnostics` could not check a file because the server was still busy |
+| `4`       | The background daemon could not be reached                                                                                                     |
 
 ### Configuration
 
@@ -153,11 +153,11 @@ Where a language has several servers, the first one installed is used; the other
 
 ### Environment variables
 
-| Variable            | Description                                     | Default   |
-| ------------------- | ----------------------------------------------- | --------- |
-| `LSPC_HOME`         | Settings, trust records, logs, and daemon state | `~/.lspc` |
-| `LSPC_IDLE_TIMEOUT` | Seconds the daemon stays up with no requests    | `1800`    |
-| `LSPC_DAEMON`       | `off` runs every command without the daemon     | unset     |
+| Variable            | Description                                                                                            | Default   |
+| ------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
+| `LSPC_HOME`         | Settings, trust records, logs, and daemon state                                                        | `~/.lspc` |
+| `LSPC_IDLE_TIMEOUT` | Seconds the daemon and its language servers stay up with no requests; `0` keeps them until `lspc stop` | `1800`    |
+| `LSPC_DAEMON`       | `off` runs every command without the daemon                                                            | unset     |
 
 ## License
 
