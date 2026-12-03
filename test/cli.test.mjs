@@ -129,6 +129,130 @@ test('invalid integers and severities are usage errors', () => {
   assert.equal(parse(['diagnostics', 'a', '--severity=ERROR']).options.severity, 'error');
 });
 
+test('every short option parses to the same result as its long form', () => {
+  const pairs = [
+    [
+      ['servers', '-C', 'src'],
+      ['servers', '--cwd', 'src'],
+    ],
+    [
+      ['servers', '-p', 'proj'],
+      ['servers', '--project', 'proj'],
+    ],
+    [
+      ['servers', '-n', '100'],
+      ['servers', '--limit', '100'],
+    ],
+    [
+      ['servers', '-t', '500'],
+      ['servers', '--timeout', '500'],
+    ],
+    [
+      ['servers', '-f', 'a.fake'],
+      ['servers', '--file', 'a.fake'],
+    ],
+    [
+      ['symbols', 'a.fake', '-d', '3'],
+      ['symbols', 'a.fake', '--depth', '3'],
+    ],
+    [
+      ['references', 'a.fake:1:1', '-x'],
+      ['references', 'a.fake:1:1', '--exclude-declaration'],
+    ],
+    [
+      ['calls', 'a.fake:1:1', '-i'],
+      ['calls', 'a.fake:1:1', '--incoming'],
+    ],
+    [
+      ['calls', 'a.fake:1:1', '-o'],
+      ['calls', 'a.fake:1:1', '--outgoing'],
+    ],
+    [
+      ['calls', 'a.fake:1:1', '-b'],
+      ['calls', 'a.fake:1:1', '--both'],
+    ],
+    [
+      ['workspace-symbols', 'Query', '-f', 'a.fake', '-l', 'js'],
+      ['workspace-symbols', 'Query', '--file', 'a.fake', '--language', 'js'],
+    ],
+    [
+      ['diagnostics', 'a.fake', '-s', 'warn'],
+      ['diagnostics', 'a.fake', '--severity', 'warn'],
+    ],
+    [['-v'], ['--version']],
+    [
+      ['servers', '-v'],
+      ['servers', '--version'],
+    ],
+  ];
+  for (const name of [
+    'definition',
+    'type-definition',
+    'implementation',
+    'references',
+    'hover',
+    'calls',
+  ]) {
+    pairs.push([
+      [name, 'a.fake:1:1', '-s', 'parse', '-k', '2'],
+      [name, 'a.fake:1:1', '--symbol', 'parse', '--occurrence', '2'],
+    ]);
+  }
+
+  for (const [short, long] of pairs) {
+    assert.deepEqual(parse(short), parse(long), short.join(' '));
+  }
+  assert.deepEqual(parse(['definition', 'a.fake:1:1', '-s', 'parse', '-k', '2']).options, {
+    symbol: 'parse',
+    occurrence: 2,
+  });
+});
+
+test('short option tokens that are bundled, attached or unknown are usage errors', () => {
+  assertUsage(() => parse(['definition', 'a.fake:1:1', '-z']), /unknown option "-z"/);
+  assertUsage(() => parse(['references', 'a.fake:1:1', '-xb']), /unknown option "-xb"/);
+  assertUsage(() => parse(['servers', '-n100']), /unknown option "-n100"/);
+  assertUsage(() => parse(['servers', '-n=5']), /unknown option "-n=5"/);
+  assertUsage(() => parse(['servers', '-n']), /option -n requires a value/);
+  assertUsage(() => parse(['servers', '-n', '--timeout', '5']), /option -n requires a value/);
+  assertUsage(() => parse(['servers', '-n', 'abc']), /-n must be a non-negative integer/);
+  assertUsage(() => parse(['symbols', 'a.fake', '-d', '0']), /-d must be a positive integer/);
+});
+
+test('severity accepts a unique case-insensitive prefix and yields the full level', () => {
+  const severity = (argv) => parse(['diagnostics', 'a.fake', ...argv]).options.severity;
+  assert.equal(severity(['-s', 'e']), 'error');
+  assert.equal(severity(['--severity', 'warn']), 'warning');
+  assert.equal(severity(['-s', 'H']), 'hint');
+  assert.equal(severity(['--severity=err']), 'error');
+  assert.equal(severity(['--severity=INFO']), 'info');
+
+  assertUsage(() => severity(['-s', 'x']), /-s must be one of error, warning, info, hint/);
+  assertUsage(() => severity(['--severity', 'errors']), /--severity must be one of error/);
+  assertUsage(() => severity(['-s', '']), /option -s requires a value/);
+  assertUsage(() => severity(['--severity=']), /option --severity requires a value/);
+});
+
+test('-s means --symbol on a location command and --severity on diagnostics', () => {
+  assert.equal(parse(['hover', 'a.fake', '-s', 'parse']).options.symbol, 'parse');
+  assert.deepEqual(parse(['diagnostics', 'a.fake', '-s', 'warn']).options, {
+    severity: 'warning',
+  });
+});
+
+test('-v and -h act at top level, after a command and after help', () => {
+  assert.deepEqual(parse(['-v']), {
+    action: 'version',
+    command: null,
+    positionals: [],
+    options: {},
+  });
+  assert.equal(parse(['help', '-v']).action, 'version');
+  assert.equal(parse(['-h']).action, 'help');
+  assert.equal(parse(['servers', '-v']).action, 'version');
+  assert.equal(parse(['servers', '-h']).command, 'servers');
+});
+
 test('root help lists every command and the location forms', () => {
   const help = rootHelp();
   for (const command of COMMANDS) {
@@ -160,6 +284,44 @@ test('daemon parses as a run command that takes no arguments', () => {
     options: {},
   });
   assertUsage(() => parse(['daemon', 'extra']), /unexpected argument "extra"/);
+});
+
+test('help lists short forms, keeps option columns aligned and mentions severity prefixes', () => {
+  const optionColumns = (help) => {
+    const rows = help
+      .slice(help.indexOf('\nOptions:\n'))
+      .split('\n')
+      .filter((line) => /^ {2}(-\w, |    )--/.test(line));
+    return new Set(rows.map((line) => line.match(/^ {2}.*?\S {2,}(?=\S)/)[0].length));
+  };
+
+  const calls = commandHelp('calls');
+  assert.match(calls, /^  -s, --symbol <NAME>/m);
+  assert.match(calls, /^  -k, --occurrence <K>/m);
+  assert.match(calls, /^  -i, --incoming/m);
+  assert.match(calls, /^  -o, --outgoing/m);
+  assert.match(calls, /^  -b, --both/m);
+  assert.match(calls, /^  -C, --cwd <DIR>/m);
+  assert.match(calls, /^  -h, --help/m);
+  assert.match(calls, /^  -v, --version/m);
+  assert.equal(optionColumns(calls).size, 1);
+
+  const references = commandHelp('references');
+  assert.match(references, /^  -x, --exclude-declaration/m);
+
+  const workspace = commandHelp('workspace-symbols');
+  assert.match(workspace, /^  -f, --file <F>/m);
+  assert.match(workspace, /^  -l, --language <ID>/m);
+  assert.equal(optionColumns(workspace).size, 1);
+
+  const diagnostics = commandHelp('diagnostics');
+  assert.match(diagnostics, /^  -s, --severity <LEVEL>/m);
+  assert.match(diagnostics.replace(/\s+/g, ' '), /a prefix such as w also works; default: hint/);
+  assert.equal(optionColumns(diagnostics).size, 1);
+
+  assert.match(rootHelp(), /^  -v, --version/m);
+  assert.match(rootHelp(), /^  -n, --limit <N>/m);
+  assert.equal(optionColumns(commandHelp('servers')).size, 1);
 });
 
 test('command help describes every command and aliases', () => {
