@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { commandHelp, parse, rootHelp } from '../lib/cli.mjs';
 import { lspcHome, projectDirFor, revokeTrust, trustProjectConfig } from '../lib/config.mjs';
 import { runDaemon } from '../lib/daemon.mjs';
-import { LspcError, exitCodeFor } from '../lib/errors.mjs';
+import { LspcError, codeOf, exitCodeFor } from '../lib/errors.mjs';
 import { connect, daemonLogPath, endpointPath, ensureDaemon, stopDaemon } from '../lib/ipc.mjs';
 import { Manager } from '../lib/manager.mjs';
 import { formatError } from '../lib/format.mjs';
@@ -232,5 +232,5 @@ async function main() {
 
 main().catch((error) => {
   process.stderr.write(formatError(error));
-  process.exitCode = exitCodeFor(error instanceof LspcError ? error.code : 'INTERNAL');
+  process.exitCode = exitCodeFor(codeOf(error));
 });
