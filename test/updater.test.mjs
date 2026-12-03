@@ -112,7 +112,7 @@ function checkoutWithReleases(t) {
   return fixture;
 }
 
-function runUpdateCli(fixture, args) {
+function runUpdateCli(fixture, args, extraEnv = {}) {
   const env = {
     ...process.env,
     HOME: fixture.home,
@@ -124,6 +124,7 @@ function runUpdateCli(fixture, args) {
     NPM_CONFIG_PREFIX: path.join(fixture.home, 'npm-prefix'),
     NO_COLOR: '1',
     TERM: 'dumb',
+    ...extraEnv,
   };
 
   return spawnSync(process.execPath, [path.join(fixture.checkout, 'bin', 'lspc.mjs'), ...args], {
@@ -185,4 +186,15 @@ test('update refuses diverged history and prints the fix command', (t) => {
   assert.match(result.stderr, /not an ancestor|divergent/);
   assert.match(result.stderr, /log --oneline --graph --all/);
   assert.equal(versionOf(fixture.checkout), '0.1.1');
+});
+
+test('update reports a failed ancestry check with the git message, not as divergent history', (t) => {
+  const fixture = checkoutWithReleases(t);
+
+  // A tag that does not exist makes git merge-base exit 128 instead of 1.
+  const result = runUpdateCli(fixture, ['update'], { LSPC_UPDATE_TAG: 'v0.9.9' });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /git merge-base failed \(exit 128\): \S/);
+  assert.doesNotMatch(result.stderr, /divergent/);
+  assert.equal(versionOf(fixture.checkout), '0.1.0');
 });

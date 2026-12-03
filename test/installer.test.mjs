@@ -201,3 +201,215 @@ test('a default install with no detected host installs the command only', (t) =>
   assert.equal(fs.existsSync(path.join(home, '.claude')), false);
   assert.equal(fs.existsSync(path.join(home, '.agents')), false);
 });
+
+const officialOrigin = 'https://github.com/XiaoNetwork-Astral/lspc.git';
+
+function gitIn(cwd, args) {
+  const result = spawnSync(
+    'git',
+    [
+      '-c',
+      `safe.directory=${cwd}`,
+      '-c',
+      'user.name=Installer test',
+      '-c',
+      'user.email=installer@example.invalid',
+      '-c',
+      'commit.gpgSign=false',
+      '-c',
+      'tag.gpgSign=false',
+      ...args,
+    ],
+    { cwd, encoding: 'utf8', windowsHide: true, timeout: 120000 },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+
+function writePackage(dir, version) {
+  fs.writeFileSync(
+    path.join(dir, 'package.json'),
+    `${JSON.stringify(
+      {
+        name: 'lspc',
+        version,
+        private: true,
+        type: 'module',
+        repository: { url: `git+${officialOrigin}` },
+        bin: { lspc: 'bin/lspc.mjs' },
+      },
+      null,
+      2,
+    )}\n`,
+  );
+}
+
+// A Git checkout shaped like an install, at release 0.1.0 and tagged v0.1.0.
+// Its installer script runs against the checkout itself.
+function releaseCheckout(t) {
+  const { home } = profile(t);
+  const checkout = path.join(home, 'checkout');
+  for (const dir of ['lib', 'bin', 'skill']) {
+    fs.cpSync(path.join(repoRoot, dir), path.join(checkout, dir), { recursive: true });
+  }
+  fs.mkdirSync(path.join(checkout, 'scripts'), { recursive: true });
+  fs.copyFileSync(installer, path.join(checkout, 'scripts', 'installer-core.mjs'));
+  fs.copyFileSync(
+    path.join(repoRoot, 'scripts', 'host-presets.json'),
+    path.join(checkout, 'scripts', 'host-presets.json'),
+  );
+  writePackage(checkout, '0.1.0');
+  gitIn(checkout, ['init', '-b', 'main']);
+  gitIn(checkout, ['remote', 'add', 'origin', officialOrigin]);
+  gitIn(checkout, ['add', '.']);
+  gitIn(checkout, ['commit', '-m', '0.1.0']);
+  gitIn(checkout, ['tag', 'v0.1.0']);
+  return { home, checkout };
+}
+
+// The release tag is taken from the local tag, so no network is needed.
+function runUpgrade(home, checkout, tag) {
+  return spawnSync(
+    process.execPath,
+    [path.join(checkout, 'scripts', 'installer-core.mjs'), 'upgrade'],
+    {
+      cwd: checkout,
+      encoding: 'utf8',
+      timeout: 120000,
+      env: { ...environment(home), LSPC_INSTALLER_TAG: tag },
+    },
+  );
+}
+
+test('upgrade refuses a release whose package.json version is not the tag version exactly', (t) => {
+  const { home, checkout } = releaseCheckout(t);
+  writePackage(checkout, '0.2.0-rc.1');
+  gitIn(checkout, ['commit', '-am', '0.2.0-rc.1']);
+  gitIn(checkout, ['tag', 'v0.2.0']);
+  gitIn(checkout, ['reset', '--hard', 'v0.1.0']);
+
+  const result = runUpgrade(home, checkout, 'v0.2.0');
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /does not match the requested lspc release/);
+  assert.equal(readJson(path.join(checkout, 'package.json')).version, '0.1.0');
+});
+
+test('upgrade reports a failed ancestry check with the git message, not as divergent history', (t) => {
+  const { home, checkout } = releaseCheckout(t);
+  writePackage(checkout, '0.1.1');
+  gitIn(checkout, ['commit', '-am', '0.1.1']);
+  const parent = gitIn(checkout, ['rev-parse', 'HEAD']);
+  writePackage(checkout, '0.2.0');
+  gitIn(checkout, ['commit', '-am', '0.2.0']);
+  gitIn(checkout, ['tag', 'v0.2.0']);
+  // Removing the parent commit object leaves HEAD readable but makes git fail
+  // while walking the release history, which is not the divergent case.
+  fs.rmSync(path.join(checkout, '.git', 'objects', parent.slice(0, 2), parent.slice(2)));
+  gitIn(checkout, ['reset', '--hard', 'v0.1.0']);
+
+  const result = runUpgrade(home, checkout, 'v0.2.0');
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /git merge-base failed \(exit 128\): \S/);
+  assert.doesNotMatch(result.stderr, /divergent/);
+  assert.equal(readJson(path.join(checkout, 'package.json')).version, '0.1.0');
+});
+
+test('uninstall reports a manifest it cannot read, with its file and the reason', (t) => {
+  const { home, state } = profile(t);
+  // A directory where a manifest file is expected cannot be read as a file.
+  const broken = path.join(state, 'manifests', 'installed-skills-broken.txt');
+  fs.mkdirSync(broken, { recursive: true });
+
+  const result = run(home, ['uninstall', '--all']);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.ok(result.stderr.includes(`Cannot read ${broken}`), result.stderr);
+  assert.match(result.stderr, /EISDIR/);
+  assert.doesNotMatch(result.stdout, /Another host is still installed/);
+});
+
+test('uninstall keeps a skill whose SKILL.md cannot be read and says why', (t) => {
+  const { home } = profile(t);
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  const installed = run(home, ['install']);
+  assert.equal(installed.status, 0, installed.stdout + installed.stderr);
+
+  const skillDir = path.join(home, '.claude', 'skills', 'lspc');
+  const skillFile = path.join(skillDir, 'SKILL.md');
+  fs.rmSync(skillFile);
+  fs.mkdirSync(skillFile);
+
+  const result = run(home, ['uninstall', '--all']);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Kept Claude skill lspc; its SKILL\.md cannot be read: .*EISDIR/);
+  assert.equal(fs.existsSync(skillDir), true);
+});
+
+// A stand-in for npm-cli.js: `prefix` reports the test prefix, and `unlink`
+// fails with a fixed message when asked to.
+const FAKE_NPM = [
+  'const args = process.argv.slice(2);',
+  "if (args[0] === 'prefix') process.stdout.write(process.env.FAKE_NPM_PREFIX + '\\n');",
+  "if (args[0] === 'unlink' && process.env.FAKE_NPM_UNLINK_FAILS === '1') {",
+  "  process.stderr.write('npm ERR! boom\\n');",
+  '  process.exit(1);',
+  '}',
+].join('\n');
+
+// Runs install with the system steps enabled, against a fake npm and a
+// temporary global prefix that already holds an lspc link path.
+function runInstallWithFakeNpm(home, prefix, { unlinkFails }) {
+  const npmCli = path.join(home, 'fake-npm', 'npm-cli.js');
+  fs.mkdirSync(path.dirname(npmCli), { recursive: true });
+  fs.writeFileSync(npmCli, FAKE_NPM);
+  return spawnSync(process.execPath, [installer, 'install'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    timeout: 120000,
+    env: {
+      ...environment(home),
+      LSPC_INSTALLER_SKIP_SYSTEM: '',
+      npm_execpath: npmCli,
+      FAKE_NPM_PREFIX: prefix,
+      FAKE_NPM_UNLINK_FAILS: unlinkFails ? '1' : '0',
+    },
+  });
+}
+
+test('a failed npm unlink is reported at once with the link path and the npm reason', (t) => {
+  const { home, prefix } = profile(t);
+  const link = path.join(prefix, 'node_modules', 'lspc');
+  fs.mkdirSync(link, { recursive: true });
+
+  const result = runInstallWithFakeNpm(home, prefix, { unlinkFails: true });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.ok(result.stderr.includes(`Cannot remove the existing global lspc link at ${link}`));
+  assert.match(result.stderr, /npm ERR! boom/);
+  assert.doesNotMatch(result.stderr, /did not create the expected global link/);
+});
+
+test(
+  'a link path that cannot be removed is reported with its path and reason',
+  {
+    skip:
+      process.platform === 'win32' || process.getuid?.() === 0
+        ? 'needs POSIX permissions and a non-root user'
+        : false,
+  },
+  (t) => {
+    const { home, prefix } = profile(t);
+    const link = path.join(prefix, 'node_modules', 'lspc');
+    fs.mkdirSync(link, { recursive: true });
+    fs.writeFileSync(path.join(link, 'index.js'), '');
+    // A directory without write permission cannot lose its entries.
+    fs.chmodSync(link, 0o555);
+    try {
+      const result = runInstallWithFakeNpm(home, prefix, { unlinkFails: false });
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.ok(result.stderr.includes(`Cannot remove ${link}`), result.stderr);
+      assert.match(result.stderr, /EACCES|EPERM/);
+      assert.doesNotMatch(result.stderr, /did not create the expected global link/);
+    } finally {
+      fs.chmodSync(link, 0o755);
+    }
+  },
+);

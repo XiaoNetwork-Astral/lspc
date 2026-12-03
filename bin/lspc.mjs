@@ -34,7 +34,7 @@ function effectiveCwd(options) {
 
 function daemonError(error, home) {
   if (error instanceof LspcError && error.code === 'DAEMON_ERROR') return error;
-  return new LspcError('DAEMON_ERROR', error?.message ?? String(error), {
+  return new LspcError('DAEMON_ERROR', error.message, {
     details: [`log: ${daemonLogPath(home)}`],
     cause: error,
   });
@@ -108,9 +108,9 @@ function forwardedOptions(options) {
 }
 
 function writeResult(result) {
-  if (typeof result?.stdout === 'string') process.stdout.write(result.stdout);
-  if (typeof result?.stderr === 'string') process.stderr.write(result.stderr);
-  process.exitCode = Number.isInteger(result?.exitCode) ? result.exitCode : 0;
+  process.stdout.write(result.stdout);
+  process.stderr.write(result.stderr);
+  process.exitCode = result.exitCode;
 }
 
 function writeNotes(notes) {

@@ -52,7 +52,7 @@ const skipSystem = process.env.LSPC_INSTALLER_SKIP_SYSTEM === '1';
 const tagOverride = process.env.LSPC_INSTALLER_TAG;
 
 const color = !process.env.NO_COLOR && process.stdout.isTTY && process.env.TERM !== 'dumb';
-const paint = (code, text) => (color ? `\x1b[${code}m${text}\x1b[0m` : String(text));
+const paint = (code, text) => (color ? `\x1b[${code}m${text}\x1b[0m` : text);
 const bold = (text) => paint('1', text);
 const dim = (text) => paint('2', text);
 const green = (text) => paint('32', text);
@@ -309,7 +309,7 @@ if (!fallbackPreset)
 
 // The preset key matching a host name case-insensitively, or undefined.
 function findPresetName(value) {
-  const text = String(value ?? '').toLowerCase();
+  const text = value.toLowerCase();
   return presetNames.find((name) => name.toLowerCase() === text);
 }
 
@@ -437,7 +437,7 @@ function assertSkillsTarget(requested, skillsDir) {
   }
 }
 
-function chooseHosts({ targets = [], skillsDir = null } = {}) {
+function chooseHosts({ targets, skillsDir }) {
   const requested = [...new Set(targets.map(presetName))];
 
   assertSkillsTarget(requested, skillsDir);
@@ -577,8 +577,10 @@ function skillFrontMatterName(directory) {
   let text;
   try {
     text = fs.readFileSync(file, 'utf8');
-  } catch {
-    return null;
+  } catch (error) {
+    // Only a missing SKILL.md means the skill has no name; other read errors reach the caller.
+    if (error.code === 'ENOENT') return null;
+    throw error;
   }
 
   const lines = text.split(/\r?\n/);
@@ -713,7 +715,7 @@ function resolveNpmCli() {
   fail('Cannot locate npm/bin/npm-cli.js', 'Install Node.js with npm and reopen the terminal');
 }
 
-function runNpm(args, { timeoutMs = 900000, allowFailure = false } = {}) {
+function runNpm(args, { timeoutMs, allowFailure = false }) {
   const npmCli = resolveNpmCli();
   const result = spawnSync(process.execPath, [npmCli, ...args], {
     cwd: checkoutRoot,
@@ -784,7 +786,7 @@ function pathHint(prefix) {
     : `export PATH="${directory}:$PATH", then open a new shell`;
 }
 
-function runShim(file, args, { timeoutMs = 60000 } = {}) {
+function runShim(file, args, { timeoutMs }) {
   const options = {
     encoding: 'utf8',
     windowsHide: true,
@@ -856,14 +858,26 @@ function ensureLink(version) {
 
   if (existing) {
     step('!', 'Replacing the global lspc link', `was ${existing}`);
-    runNpm(['unlink', '-g', 'lspc', '--ignore-scripts', '--no-fund', '--no-audit'], {
+    const unlink = runNpm(['unlink', '-g', 'lspc', '--ignore-scripts', '--no-fund', '--no-audit'], {
       timeoutMs: 120000,
       allowFailure: true,
     });
+    if (unlink.status !== 0) {
+      const detail = lastNonEmptyLine(unlink.stderr || unlink.stdout);
+      fail(
+        `Cannot remove the existing global lspc link at ${existing} (npm unlink exit ${unlink.status})${detail ? `: ${detail.slice(0, 300)}` : ''}`,
+        'Run: npm unlink -g lspc, then run the installer again',
+      );
+    }
     for (const file of globalLinkPaths(prefix)) {
       try {
         fs.rmSync(file, { recursive: true, force: true });
-      } catch {}
+      } catch (error) {
+        fail(
+          `Cannot remove ${file}: ${error.message}`,
+          'Remove that path by hand, then run the installer again',
+        );
+      }
     }
   }
 
@@ -1046,10 +1060,18 @@ function applyLocalUpgrade(tag, target) {
   const ancestor = git(['merge-base', '--is-ancestor', 'HEAD', `refs/tags/${tag}`], {
     allowFailure: true,
   });
-  if (ancestor.status !== 0) {
+  // Exit status 1 means HEAD is not an ancestor of the tag; other failures are git errors.
+  if (ancestor.status === 1) {
     fail(
       'Current HEAD is not an ancestor of the release tag; divergent history requires manual review',
       `git -C "${checkoutRoot}" log --oneline --graph --all`,
+    );
+  }
+  if (ancestor.status !== 0) {
+    const detail = lastNonEmptyLine(ancestor.stderr || ancestor.stdout);
+    fail(
+      `git merge-base failed (exit ${ancestor.status})${detail ? `: ${detail.slice(0, 300)}` : ''}`,
+      `git -C "${checkoutRoot}" status`,
     );
   }
 
@@ -1061,15 +1083,7 @@ function applyLocalUpgrade(tag, target) {
     fail(`Cannot read package.json at ${tag}`, `git -C "${checkoutRoot}" show ${tag}:package.json`);
   }
 
-  const taggedVersion = parseVersion(tagged.version);
-  if (
-    tagged.name !== 'lspc' ||
-    !taggedVersion ||
-    compareVersions(
-      `${taggedVersion.major}.${taggedVersion.minor}.${taggedVersion.patch}`,
-      target,
-    ) !== 0
-  ) {
+  if (tagged.name !== 'lspc' || tagged.version !== target) {
     fail(
       'Release package name or version does not match the requested lspc release',
       `git -C "${checkoutRoot}" show ${tag}:package.json`,
@@ -1227,7 +1241,7 @@ async function stopRunningDaemon() {
   try {
     outcome = await stopDaemon({ home: lspcHome() });
   } catch (error) {
-    step('!', 'Could not stop the lspc daemon', error?.message ?? String(error));
+    step('!', 'Could not stop the lspc daemon', error.message);
     return;
   }
 
@@ -1313,7 +1327,18 @@ async function uninstallCommand({ targets, all, skillsDir }) {
     for (const name of plan.skills) {
       const destination = path.join(plan.root, name);
       if (!fs.existsSync(destination)) continue;
-      if (skillFrontMatterName(destination) !== 'lspc') {
+      let frontMatterName;
+      try {
+        frontMatterName = skillFrontMatterName(destination);
+      } catch (error) {
+        step(
+          '!',
+          `Kept ${hostLabel(plan.target)} skill ${name}; its SKILL.md cannot be read: ${error.message}`,
+          destination,
+        );
+        continue;
+      }
+      if (frontMatterName !== 'lspc') {
         step(
           '!',
           `Kept ${hostLabel(plan.target)} skill ${name}; its SKILL.md name is not "lspc"`,
@@ -1342,8 +1367,9 @@ async function uninstallCommand({ targets, all, skillsDir }) {
   const remaining = listManifests().filter((file) => {
     try {
       return readManifest(file).length > 0;
-    } catch {
-      return true;
+    } catch (error) {
+      if (error instanceof InstallerError) throw error;
+      fail(`Cannot read ${file}: ${error.message}`, `Fix or delete ${file}`);
     }
   });
 
