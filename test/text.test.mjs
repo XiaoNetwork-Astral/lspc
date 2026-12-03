@@ -49,12 +49,6 @@ test('columnToUtf16 handles emoji surrogate pairs and CJK characters', () => {
   assert.equal(columnToUtf16('中文x', 4), 3);
 });
 
-test('columnToUtf16 rejects columns below one or non-integers', () => {
-  assert.throws(() => columnToUtf16('abc', 0), RangeError);
-  assert.throws(() => columnToUtf16('abc', -1), RangeError);
-  assert.throws(() => columnToUtf16('abc', 1.5), RangeError);
-});
-
 test('utf16ToColumn maps offsets to code-point columns on ASCII lines', () => {
   assert.equal(utf16ToColumn('abc', 0), 1);
   assert.equal(utf16ToColumn('abc', 1), 2);

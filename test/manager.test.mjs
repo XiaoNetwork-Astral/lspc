@@ -540,3 +540,72 @@ test('an untrusted project .lspc.json adds a note', async (t) => {
   );
   assert.equal(statusEntry(status, 'project-only'), undefined);
 });
+
+test('rust-analyzer looks for Cargo.toml no higher than the project directory', async (t) => {
+  const world = makeWorld(t);
+  world.setServers({});
+  const bin = path.join(world.root, 'bin');
+  makeCommand(bin, 'rust-analyzer');
+  world.env = withPathFirst(world.env, bin);
+  // A workspace above the project directory must not be chosen as the root.
+  world.write(
+    path.join(world.root, 'Cargo.toml'),
+    '[package]\nname = "outside"\nversion = "0.1.0"\n',
+  );
+  const file = world.write('src/main.rs', 'fn main() {}\n');
+
+  const outside = await world.manager.status(world.context({ file }));
+  assert.equal(statusEntry(outside, 'rust-analyzer').applies, false);
+  assert.equal(statusEntry(outside, 'rust-analyzer').reason, 'no root marker found');
+
+  world.write('Cargo.toml', '[package]\nname = "inside"\nversion = "0.1.0"\n');
+  const inside = await world.manager.status(world.context({ file }));
+  assert.equal(statusEntry(inside, 'rust-analyzer').applies, true);
+});
+
+/** Starts the built-in typescript id with the given initializationOptions and returns what the client received. */
+async function initializationOptionsFor(t, initializationOptions) {
+  const captured = [];
+  const world = makeWorld(t, {
+    startClient: async (options) => {
+      captured.push(options);
+      return LspClient.start(options);
+    },
+  });
+  // The typescript id keeps its built-in prepare hook, which supplies tsserver options.
+  const fake = world.fake('typescript');
+  world.setServers({ typescript: fake.entry({ initializationOptions }) });
+  const file = world.write('src/a.fake');
+  await world.manager.clientsFor(file, world.context());
+  return captured[0].initializationOptions;
+}
+
+for (const [label, value] of [
+  ['null', null],
+  ['a scalar', 'off'],
+  ['an array', ['off']],
+]) {
+  test(`configured ${label} replaces a built-in object in initializationOptions`, async (t) => {
+    const options = await initializationOptionsFor(t, { tsserver: value });
+    assert.deepEqual(options, { tsserver: value });
+  });
+}
+
+test('a configured null for a key with no built-in value is kept', async (t) => {
+  const options = await initializationOptionsFor(t, { extra: null });
+  assert.equal(options.extra, null);
+});
+
+test('a stat failure other than a missing path is reported as is', async (t) => {
+  const world = makeWorld(t);
+  world.setServers({});
+  const file = world.write('src/a.fake');
+  t.mock.method(fs, 'statSync', () => {
+    throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+  });
+
+  await assert.rejects(world.manager.clientsFor(file, world.context()), (error) => {
+    assert.equal(error.code, 'EACCES');
+    return true;
+  });
+});
