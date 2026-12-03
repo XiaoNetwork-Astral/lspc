@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { endpointPath, connect } from '../lib/ipc.mjs';
@@ -288,6 +289,25 @@ test('the daemon and its language server exit after the idle timeout', async (t)
     timeoutMs: 15_000,
     label: 'the fake language server to exit',
   });
+});
+
+test('an idle timeout of 0 keeps the daemon running until it is stopped', async (t) => {
+  const fixture = createFixture(t, { idleSeconds: 0 });
+  const started = await runCli(['servers'], fixture);
+  assert.equal(started.code, 0, started.stderr);
+  const pid = daemonPid(started.stdout);
+
+  // A negative result cannot be waited on, so pause past the point where an
+  // immediate idle exit would already have happened, then check the same daemon answers.
+  await delay(1_500);
+  const later = await runCli(['servers'], fixture);
+  assert.equal(later.code, 0, later.stderr);
+  assert.equal(daemonPid(later.stdout), pid);
+
+  const stopped = await runCli(['stop'], fixture);
+  assert.equal(stopped.code, 0, stopped.stderr);
+  assert.equal(stopped.stdout, `stopped lspc daemon (pid ${pid})\n`);
+  assert.equal(await endpointIsAbsent(fixture.home), true);
 });
 
 test('stop reports that no daemon is running', async (t) => {

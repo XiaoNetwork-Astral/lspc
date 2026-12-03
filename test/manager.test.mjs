@@ -364,6 +364,23 @@ test('the idle sweep stops and forgets an instance, which starts again lazily', 
   assert.equal(world.manager.runningClients().length, 1);
 });
 
+test('an infinite idleServerMs keeps a server running however long it is unused', async (t) => {
+  let clock = 5_000_000;
+  const world = makeWorld(t, { now: () => clock, idleServerMs: Infinity });
+  const fake = world.fake('alpha');
+  world.setServers({ alpha: fake.entry() });
+  const file = world.write('src/a.fake');
+
+  const first = await world.manager.clientsFor(file, world.context());
+  assert.equal(first.clients.length, 1);
+
+  clock += 5 * 24 * 60 * 60 * 1000;
+  await world.manager.sweepIdle();
+  const second = await world.manager.clientsFor(file, world.context());
+  assert.equal(second.clients[0], first.clients[0]);
+  assert.equal(world.manager.runningClients().length, 1);
+});
+
 test('languageId for didOpen comes from the configured extension map', async (t) => {
   const world = makeWorld(t);
   const fake = world.fake('lang');

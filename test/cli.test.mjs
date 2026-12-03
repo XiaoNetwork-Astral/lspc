@@ -273,7 +273,10 @@ test('daemon is a visible command whose help says when to run it', () => {
     help,
     /^Run the daemon in the foreground until it is idle or stopped For hosts that end background processes after each command\./,
   );
-  assert.match(help, /LSPC_IDLE_TIMEOUT sets the idle exit in seconds \(default 1800\)\./);
+  assert.match(
+    help,
+    /LSPC_IDLE_TIMEOUT sets how many seconds the daemon and its language servers stay up without requests \(default 1800; 0 keeps them until lspc stop\)\./,
+  );
 });
 
 test('daemon parses as a run command that takes no arguments', () => {
