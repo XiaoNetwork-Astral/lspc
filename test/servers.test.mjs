@@ -459,6 +459,102 @@ test('the jdtls prepare hook derives a stable cache data directory', (t) => {
   assert.deepEqual(overrides.args, ['-data', path.join(home, 'cache', 'jdtls', hash)]);
 });
 
+test('the jdtls prepare hook sets a Gradle daemon registry under the lspc home', () => {
+  const home = path.join(path.sep, 'lspc-home');
+  const root = path.join(path.sep, 'workspace');
+  const hash = crypto
+    .createHash('sha256')
+    .update(pathKey(root, { platform: process.platform }))
+    .digest('hex')
+    .slice(0, 12);
+
+  const overrides = serverById('jdtls').prepare({
+    root,
+    projectDir: root,
+    env: {},
+    platform: process.platform,
+    home,
+  });
+  const registry = path.join(home, 'cache', 'gradle-daemon');
+  assert.deepEqual(overrides.env, {
+    JDK_JAVA_OPTIONS: `-Dorg.gradle.daemon.registry.base=${registry}`,
+  });
+  assert.deepEqual(overrides.args, ['-data', path.join(home, 'cache', 'jdtls', hash)]);
+});
+
+test('the jdtls prepare hook appends the registry option to an existing JDK_JAVA_OPTIONS', () => {
+  const home = path.join(path.sep, 'lspc-home');
+  const root = path.join(path.sep, 'workspace');
+  const overrides = serverById('jdtls').prepare({
+    root,
+    projectDir: root,
+    env: { JDK_JAVA_OPTIONS: '-Xmx2g -XX:+UseG1GC' },
+    platform: process.platform,
+    home,
+  });
+  const registry = path.join(home, 'cache', 'gradle-daemon');
+  assert.equal(
+    overrides.env.JDK_JAVA_OPTIONS,
+    `-Xmx2g -XX:+UseG1GC -Dorg.gradle.daemon.registry.base=${registry}`,
+  );
+});
+
+test('the jdtls prepare hook keeps a JDK_JAVA_OPTIONS that already names a Gradle registry', () => {
+  const root = path.join(path.sep, 'workspace');
+  const existing = '-Dorg.gradle.daemon.registry.base=/shared/registry -Xmx2g';
+  const overrides = serverById('jdtls').prepare({
+    root,
+    projectDir: root,
+    env: { JDK_JAVA_OPTIONS: existing },
+    platform: process.platform,
+    home: path.join(path.sep, 'lspc-home'),
+  });
+  assert.deepEqual(overrides.env, { JDK_JAVA_OPTIONS: existing });
+});
+
+test('the jdtls prepare hook quotes a Gradle registry path that contains a space', () => {
+  const home = path.join(path.sep, 'lspc home');
+  const root = path.join(path.sep, 'workspace');
+  const overrides = serverById('jdtls').prepare({
+    root,
+    projectDir: root,
+    env: {},
+    platform: process.platform,
+    home,
+  });
+  const registry = path.join(home, 'cache', 'gradle-daemon');
+  assert.equal(overrides.env.JDK_JAVA_OPTIONS, `"-Dorg.gradle.daemon.registry.base=${registry}"`);
+});
+
+test('the jdtls prepare hook keeps the spelling of an existing Windows JDK_JAVA_OPTIONS', () => {
+  const overrides = serverById('jdtls').prepare({
+    root: 'C:\\workspace',
+    projectDir: 'C:\\workspace',
+    env: { Jdk_Java_Options: '-Xmx2g' },
+    platform: 'win32',
+    home: 'C:\\lspc-home',
+  });
+  assert.deepEqual(overrides.env, {
+    Jdk_Java_Options:
+      '-Xmx2g -Dorg.gradle.daemon.registry.base=C:\\lspc-home\\cache\\gradle-daemon',
+  });
+});
+
+test('the jdtls prepare hook takes the registry from LSPC_HOME when no home is given', () => {
+  const home = path.join(path.sep, 'lspc-env-home');
+  const root = path.join(path.sep, 'workspace');
+  const overrides = serverById('jdtls').prepare({
+    root,
+    projectDir: root,
+    env: { LSPC_HOME: home },
+    platform: process.platform,
+  });
+  const registry = path.join(home, 'cache', 'gradle-daemon');
+  assert.equal(overrides.env.JDK_JAVA_OPTIONS, `-Dorg.gradle.daemon.registry.base=${registry}`);
+  assert.equal(overrides.args[0], '-data');
+  assert.equal(path.dirname(overrides.args[1]), path.join(home, 'cache', 'jdtls'));
+});
+
 test('intelephense disables telemetry in its initialization options', () => {
   const server = serverById('intelephense');
   assert.deepEqual(server.initializationOptions, { telemetry: { enabled: false } });
