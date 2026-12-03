@@ -185,7 +185,9 @@ test('cleanup removes lspc skills and shims, keeps other skills, and leaves ~/.l
 // user only; elsewhere it uses chmod, which root ignores, so those tests skip
 // when running as root. Restoring puts back the mode the target had before.
 const readModes = new Map();
-const canDenyRead = process.getuid?.() !== 0;
+// Git Bash reads through a deny entry when it runs elevated, as on CI runners, so the
+// cleanup.sh denial tests run only where chmod works: POSIX, and not as root.
+const canDenyRead = !windows && process.getuid?.() !== 0;
 function setReadDenied(target, denied) {
   if (!windows) {
     if (denied) {
