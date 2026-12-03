@@ -14,6 +14,13 @@
  * - `diagnostics.pushOnInitialized`: array of `{ uri, items, version = 1,
  *   includeVersion = true, delayMs = 0 }`, published after `initialized`
  *   (push diagnostics that exist before the first document sync).
+ * - `diagnostics.pushOnProgressEnd`: array of `{ items, includeVersion = true,
+ *   delayMs = 0 }`, published for every open document right after the work-done
+ *   progress from `progressOnInitialized` ends. The order is fixed: the end
+ *   notification is sent first, then the pushes.
+ * - `diagnostics.pull.progressTitle`: when set, every pull is answered only
+ *   after a work-done progress with that title has begun and ended, the way
+ *   some servers report the analysis a pull triggers.
  * - `unregisterCapabilities`: array of `{ id, method }`, sent as one
  *   `client/unregisterCapability` request after the registration request is
  *   answered, so the client records the registration first.
@@ -144,6 +151,11 @@ function requestAt(point) {
   }
 }
 
+function publishOnProgressEnd() {
+  const pushes = Array.isArray(diagnostics.pushOnProgressEnd) ? diagnostics.pushOnProgressEnd : [];
+  for (const uri of [...openDocuments.keys()]) publishAfter(uri, pushes);
+}
+
 function startProgress() {
   const token = progressConfig.token ?? 'fake-progress';
   const title = progressConfig.title ?? 'Indexing';
@@ -153,6 +165,7 @@ function startProgress() {
     sendNotification('$/progress', { token, value: { kind: 'begin', title } });
     setTimeout(() => {
       sendNotification('$/progress', { token, value: { kind: 'end' } });
+      publishOnProgressEnd();
     }, durationMs);
   });
 }
@@ -195,7 +208,16 @@ function pullDiagnostics(message) {
   const result = unchanged
     ? { kind: 'unchanged', resultId }
     : { kind: 'full', resultId, items: Array.isArray(pull.items) ? pull.items : [] };
-  send({ id: message.id, result });
+  if (typeof pull.progressTitle !== 'string') {
+    send({ id: message.id, result });
+    return;
+  }
+  const token = `pull-${message.id}`;
+  sendServerRequest('window/workDoneProgress/create', { token }, () => {
+    sendNotification('$/progress', { token, value: { kind: 'begin', title: pull.progressTitle } });
+    sendNotification('$/progress', { token, value: { kind: 'end' } });
+    send({ id: message.id, result });
+  });
 }
 
 function answerInitialize(message) {

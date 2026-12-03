@@ -682,6 +682,146 @@ test('waitUntilReady times out while progress is still active', async (t) => {
   assert.equal(client.isBusy(), true);
 });
 
+test('without busyDeadline, progress does not extend a wait that gets no report', async (t) => {
+  const fixture = await makeFixture(t, {
+    progressOnInitialized: { token: 'indexing', title: 'Indexing', durationMs: 3000 },
+  });
+  const client = await fixture.start({ diagnosticsSettleMs: 20 });
+  const file = await fixture.write('a.ts', 'const a = 1;\n');
+  await waitFor(() => client.isBusy(), { label: 'progress begin' });
+
+  const started = Date.now();
+  const result = await client.diagnostics(file, { timeoutMs: 100 });
+  const elapsed = Date.now() - started;
+  assert.equal(result.stale, true);
+  assert.equal(result.busy, false);
+  assert.deepEqual(result.titles, []);
+  assert.ok(elapsed < 1000, `the wait took ${elapsed} ms`);
+});
+
+test('a push that arrives while progress is active ends the busy wait as fresh', async (t) => {
+  // The push comes 400 ms after the sync, well after the 100 ms first pass and
+  // well before the 3 s progress ends.
+  const fixture = await makeFixture(t, {
+    progressOnInitialized: { token: 'indexing', title: 'Indexing', durationMs: 3000 },
+    diagnostics: { pushOnOpen: [{ items: [ITEM_A], delayMs: 400 }] },
+  });
+  const client = await fixture.start({ diagnosticsSettleMs: 20 });
+  const file = await fixture.write('a.ts', 'const a = 1;\n');
+  await waitFor(() => client.isBusy(), { label: 'progress begin' });
+
+  const result = await client.diagnostics(file, {
+    timeoutMs: 100,
+    busyDeadline: Date.now() + 10_000,
+  });
+  assert.equal(result.stale, false);
+  assert.equal(result.busy, false);
+  assert.deepEqual(result.items, [ITEM_A]);
+  assert.equal(result.version, 1);
+});
+
+test('a report published when progress ends is fresh after the first pass timed out', async (t) => {
+  const fixture = await makeFixture(t, {
+    progressOnInitialized: { token: 'indexing', title: 'Indexing', durationMs: 600 },
+    diagnostics: { pushOnProgressEnd: [{ items: [ITEM_A] }] },
+  });
+  const client = await fixture.start({ diagnosticsSettleMs: 20 });
+  const file = await fixture.write('a.ts', 'const a = 1;\n');
+  // Open the document before the progress ends, so the report reaches it.
+  await client.sync(file);
+  await waitFor(() => client.isBusy(), { label: 'progress begin' });
+
+  const result = await client.diagnostics(file, {
+    timeoutMs: 100,
+    busyDeadline: Date.now() + 10_000,
+  });
+  assert.equal(result.stale, false);
+  assert.equal(result.busy, false);
+  assert.deepEqual(result.items, [ITEM_A]);
+});
+
+test('a busy wait ends at busyDeadline and reports the active progress titles', async (t) => {
+  const fixture = await makeFixture(t, {
+    progressOnInitialized: { token: 'indexing', title: 'Indexing', durationMs: 3000 },
+  });
+  const client = await fixture.start({ diagnosticsSettleMs: 20 });
+  const file = await fixture.write('a.ts', 'const a = 1;\n');
+  await waitFor(() => client.isBusy(), { label: 'progress begin' });
+
+  const started = Date.now();
+  const result = await client.diagnostics(file, {
+    timeoutMs: 100,
+    busyDeadline: Date.now() + 400,
+  });
+  const elapsed = Date.now() - started;
+  assert.equal(result.stale, true);
+  assert.equal(result.busy, true);
+  assert.deepEqual(result.titles, ['Indexing']);
+  assert.ok(elapsed >= 350 && elapsed < 2000, `the busy wait took ${elapsed} ms`);
+});
+
+test('with busyDeadline already past, the call takes no longer than the first pass', async (t) => {
+  const fixture = await makeFixture(t, {
+    progressOnInitialized: { token: 'indexing', title: 'Indexing', durationMs: 3000 },
+  });
+  const client = await fixture.start({ diagnosticsSettleMs: 20 });
+  const file = await fixture.write('a.ts', 'const a = 1;\n');
+  await waitFor(() => client.isBusy(), { label: 'progress begin' });
+
+  const started = Date.now();
+  const result = await client.diagnostics(file, { timeoutMs: 100, busyDeadline: Date.now() - 1 });
+  const elapsed = Date.now() - started;
+  assert.equal(result.stale, true);
+  assert.equal(result.busy, true);
+  assert.deepEqual(result.titles, ['Indexing']);
+  assert.ok(elapsed < 1000, `the call took ${elapsed} ms`);
+});
+
+test('a server that exits during the busy wait ends the wait as stale and not busy', async (t) => {
+  const fixture = await makeFixture(t, {
+    progressOnInitialized: { token: 'indexing', title: 'Indexing', durationMs: 60_000 },
+  });
+  const client = await fixture.start({ diagnosticsSettleMs: 20 });
+  const file = await fixture.write('a.ts', 'const a = 1;\n');
+  await waitFor(() => client.isBusy(), { label: 'progress begin' });
+
+  // The 100 ms first pass is over by the time shutdown starts, so the exit
+  // arrives during the busy wait rather than during the first pass.
+  const shutdown = new Promise((resolve) => setTimeout(resolve, 400)).then(() => client.shutdown());
+  const started = Date.now();
+  const result = await client.diagnostics(file, {
+    timeoutMs: 100,
+    busyDeadline: Date.now() + 10_000,
+  });
+  const elapsed = Date.now() - started;
+  await shutdown;
+  assert.equal(result.stale, true);
+  assert.equal(result.busy, false);
+  assert.ok(elapsed < 3000, `the wait took ${elapsed} ms after the exit`);
+});
+
+test('a pull that the server wraps in progress ends the wait instead of repeating', async (t) => {
+  const fixture = await makeFixture(t, {
+    capabilities: { textDocumentSync: 1, diagnosticProvider: {} },
+    diagnostics: { pull: { items: [ITEM_A], resultId: 'r1', progressTitle: 'Checking' } },
+  });
+  const client = await fixture.start({ diagnosticsSettleMs: 20 });
+  const file = await fixture.write('a.ts', 'const a = 1;\n');
+
+  const started = Date.now();
+  const result = await client.diagnostics(file, {
+    timeoutMs: 1000,
+    busyDeadline: Date.now() + 10_000,
+  });
+  const elapsed = Date.now() - started;
+  assert.equal(result.stale, false);
+  assert.equal(result.busy, false);
+  assert.deepEqual(result.items, [ITEM_A]);
+  assert.ok(elapsed < 3000, `the wait took ${elapsed} ms`);
+  // The first pull, and at most the one re-issued when its progress ended.
+  assert.ok(incoming(fixture.trace(), 'textDocument/diagnostic').length <= 2);
+});
+
 test('maps a request timeout to REQUEST_TIMEOUT and stays usable afterwards', async (t) => {
   const fixture = await makeFixture(t, { hangOn: ['textDocument/hover'] });
   const client = await fixture.start();

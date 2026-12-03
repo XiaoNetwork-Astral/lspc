@@ -336,6 +336,32 @@ test('truncates diagnostics per file while keeping the summary', () => {
   ]);
 });
 
+test('renders a file that is not checked in place of its items, with a summary suffix', () => {
+  const files = [
+    {
+      path: file('src', 'app.ts'),
+      items: [],
+      notChecked: [
+        { server: 'typescript', titles: ['Indexing', 'Building'] },
+        { server: 'eslint', titles: [] },
+      ],
+    },
+    {
+      path: file('src', 'util.ts'),
+      items: [],
+      notChecked: [{ server: 'typescript', titles: ['Indexing'] }],
+    },
+    { path: file('src', 'main.ts'), items: [] },
+  ];
+
+  assert.deepEqual(formatDiagnostics(files, { cwd: CWD }), [
+    'src/app.ts: not checked (typescript is still busy: Indexing, Building; eslint is still busy)',
+    'src/util.ts: not checked (typescript is still busy: Indexing)',
+    'src/main.ts: no diagnostics',
+    '0 errors, 0 warnings in 3 files, 2 not checked',
+  ]);
+});
+
 test('renders the restart line with singular and plural instances', () => {
   assert.equal(formatRestart(1), 'restarted 1 instance');
   assert.equal(formatRestart(2, 'typescript'), 'restarted 2 instances of typescript');

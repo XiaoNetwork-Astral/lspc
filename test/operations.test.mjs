@@ -633,10 +633,140 @@ test('adds a stale note when diagnostics do not arrive in time', async (t) => {
     [
       'src/app.ts: no diagnostics',
       '0 errors, 0 warnings in 1 file',
-      'note: src/app.ts: diagnostics may be stale (typescript did not report within 50 ms)',
+      'note: src/app.ts: diagnostics may be stale (typescript did not report within 50 ms; use --timeout to wait longer)',
       '',
     ].join('\n'),
   );
+});
+
+test('waits for progress to end before reporting diagnostics published at its end', async (t) => {
+  const fixture = await createFixture(t);
+  const app = await fixture.write('src/app.ts', APP_SOURCE);
+  const client = await fixture.server(
+    fakeConfig({
+      capabilities: {},
+      progressOnInitialized: { title: 'Indexing', durationMs: 600 },
+      diagnostics: { pushOnProgressEnd: [{ items: APP_DIAGNOSTICS }] },
+    }),
+    { id: 'typescript', clientOptions: { diagnosticsSettleMs: 10 } },
+  );
+  fixture.manager.setFile(app, [client]);
+
+  const result = await run(fixture, 'diagnostics', ['src/app.ts'], { timeout: 150 });
+  assert.equal(result.exitCode, 0);
+  assert.equal(
+    result.stdout,
+    [
+      'src/app.ts',
+      '  2:1  warning  unused variable',
+      '  3:1  info  I1  info here  (ts)',
+      "  7:3  error  TS2322  Type 'number' is not assignable to type 'string'.  (typescript)",
+      '      More detail here.',
+      '1 error, 1 warning, 1 info in 1 file',
+      '',
+    ].join('\n'),
+  );
+});
+
+test('reports a file as not checked when its server is still busy at the limit', async (t) => {
+  const fixture = await createFixture(t);
+  const app = await fixture.write('src/app.ts', APP_SOURCE);
+  const client = await fixture.server(
+    fakeConfig({
+      capabilities: {},
+      progressOnInitialized: { title: 'Indexing', durationMs: 60_000 },
+    }),
+    { id: 'typescript', clientOptions: { diagnosticsSettleMs: 10 } },
+  );
+  fixture.manager.setFile(app, [client]);
+
+  const started = Date.now();
+  const result = await run(fixture, 'diagnostics', ['src/app.ts'], {
+    timeout: 100,
+    diagnosticsBusyLimitMs: 600,
+  });
+  const elapsed = Date.now() - started;
+  assert.equal(result.exitCode, 3);
+  assert.equal(
+    result.stdout,
+    [
+      'src/app.ts: not checked (typescript is still busy: Indexing)',
+      '0 errors, 0 warnings in 1 file, 1 not checked',
+      '',
+    ].join('\n'),
+  );
+  assert.ok(elapsed >= 500 && elapsed < 3000, `the busy wait took ${elapsed} ms`);
+});
+
+test('prints diagnostics that arrive during progress without waiting for it to end', async (t) => {
+  const fixture = await createFixture(t);
+  const app = await fixture.write('src/app.ts', APP_SOURCE);
+  const client = await fixture.server(
+    fakeConfig({
+      capabilities: {},
+      progressOnInitialized: { title: 'Indexing', durationMs: 60_000 },
+      diagnostics: { pushOnOpen: [{ items: APP_DIAGNOSTICS }] },
+    }),
+    { id: 'typescript', clientOptions: { diagnosticsSettleMs: 10 } },
+  );
+  fixture.manager.setFile(app, [client]);
+
+  const started = Date.now();
+  const result = await run(fixture, 'diagnostics', ['src/app.ts'], { timeout: 5000 });
+  const elapsed = Date.now() - started;
+  assert.equal(result.exitCode, 0);
+  assert.equal(
+    result.stdout,
+    [
+      'src/app.ts',
+      '  2:1  warning  unused variable',
+      '  3:1  info  I1  info here  (ts)',
+      "  7:3  error  TS2322  Type 'number' is not assignable to type 'string'.  (typescript)",
+      '      More detail here.',
+      '1 error, 1 warning, 1 info in 1 file',
+      '',
+    ].join('\n'),
+  );
+  assert.ok(elapsed < 3000, `the call took ${elapsed} ms`);
+});
+
+test('reports a second file as not checked without another busy wait', async (t) => {
+  const fixture = await createFixture(t);
+  const app = await fixture.write('src/app.ts', APP_SOURCE);
+  const util = await fixture.write('src/util.ts', UTIL_SOURCE);
+  const client = await fixture.server(
+    fakeConfig({
+      capabilities: {},
+      progressOnInitialized: { title: 'Indexing', durationMs: 60_000 },
+    }),
+    { id: 'typescript', clientOptions: { diagnosticsSettleMs: 10 } },
+  );
+  fixture.manager.setFile(app, [client]);
+  fixture.manager.setFile(util, [client]);
+
+  const started = Date.now();
+  const result = await run(fixture, 'diagnostics', ['src/app.ts', 'src/util.ts'], {
+    timeout: 200,
+    diagnosticsBusyLimitMs: 1000,
+  });
+  const elapsed = Date.now() - started;
+  assert.equal(result.exitCode, 3);
+  assert.equal(
+    result.stdout,
+    [
+      'src/app.ts: not checked (typescript is still busy: Indexing)',
+      'src/util.ts: not checked (typescript is still busy: Indexing)',
+      '0 errors, 0 warnings in 2 files, 2 not checked',
+      '',
+    ].join('\n'),
+  );
+  // The first file waits out the limit; the second, whose server is still
+  // busy after it, is not even opened, so it costs no further wait.
+  const opened = traceMessages(client, 'textDocument/didOpen').map(
+    (message) => message.params.textDocument.uri,
+  );
+  assert.deepEqual(opened, [pathToUri(app)]);
+  assert.ok(elapsed < 1800, `the call took ${elapsed} ms`);
 });
 
 test('finds the second occurrence of --symbol on a line', async (t) => {

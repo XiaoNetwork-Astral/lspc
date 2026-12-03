@@ -196,6 +196,44 @@ test('pushes diagnostics with the document version after didOpen', async (t) => 
   });
 });
 
+test('pushes diagnostics for open documents right after progress ends', async (t) => {
+  const item = {
+    range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+    severity: 1,
+    message: 'published at progress end',
+  };
+  const server = await startServer(t, {
+    progressOnInitialized: { token: 'fake-progress', title: 'Indexing', durationMs: 20 },
+    diagnostics: { pushOnProgressEnd: [{ items: [item] }] },
+  });
+  const { connection } = server;
+  await connection.request('initialize', { capabilities: {} });
+  const events = [];
+  // The fake server starts progress only after the client answers the create request.
+  connection.onRequest('window/workDoneProgress/create', () => null);
+  const pushed = new Promise((resolve) => {
+    connection.onNotification('$/progress', (params) => {
+      if (params.value.kind === 'end') events.push('progress end');
+    });
+    connection.onNotification('textDocument/publishDiagnostics', (params) => {
+      events.push('publish');
+      resolve(params);
+    });
+  });
+
+  connection.notify('textDocument/didOpen', {
+    textDocument: { uri: 'file:///tmp/a.ts', languageId: 'typescript', version: 2, text: '' },
+  });
+  connection.notify('initialized', {});
+
+  assert.deepEqual(await pushed, {
+    uri: 'file:///tmp/a.ts',
+    version: 2,
+    diagnostics: [item],
+  });
+  assert.deepEqual(events, ['progress end', 'publish']);
+});
+
 test('sends progress begin and end after the client answers the create request', async (t) => {
   const server = await startServer(t, {
     progressOnInitialized: { token: 'fake-progress', title: 'Indexing', durationMs: 20 },
