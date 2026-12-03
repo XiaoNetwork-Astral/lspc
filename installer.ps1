@@ -27,7 +27,6 @@ function Write-Step {
     $symbol = switch ($Kind) {
         'ok' { [char]0x2713 }
         'warn' { '!' }
-        default { [char]0x2717 }
     }
     $line = "  $symbol $Message"
     if (-not [string]::IsNullOrWhiteSpace($Detail)) { $line = "$line $Detail" }
@@ -37,9 +36,7 @@ function Write-Step {
 function Fail {
     param([string]$Message, [string]$Hint)
     [Console]::Error.WriteLine("  $([char]0x2717) $Message")
-    if (-not [string]::IsNullOrWhiteSpace($Hint)) {
-        [Console]::Error.WriteLine("    -> $Hint")
-    }
+    [Console]::Error.WriteLine("    -> $Hint")
     exit 1
 }
 
@@ -190,7 +187,6 @@ if ([string]::IsNullOrWhiteSpace($HomeDir)) { Fail 'Cannot determine the user ho
 
 function Get-FullPath {
     param([string]$Path)
-    if ([string]::IsNullOrWhiteSpace($Path)) { return $Path }
     if ($Path -eq '~') { return $HomeDir }
     if ($Path.StartsWith('~/') -or $Path.StartsWith('~\')) {
         return [System.IO.Path]::GetFullPath((Join-Path $HomeDir $Path.Substring(2)))
@@ -200,7 +196,6 @@ function Get-FullPath {
 
 function Get-LspcPackage {
     param([string]$Dir)
-    if ([string]::IsNullOrWhiteSpace($Dir)) { return $null }
     $file = Join-Path $Dir 'package.json'
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $null }
     try { $package = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
@@ -261,11 +256,13 @@ function Assert-OfficialOrigin {
 # and the remote tag list is the offline fallback.
 function Get-LatestTag {
     if (-not [string]::IsNullOrWhiteSpace($env:LSPC_INSTALLER_TAG)) {
-        return $env:LSPC_INSTALLER_TAG.Trim()
+        $override = $env:LSPC_INSTALLER_TAG.Trim()
+        if ($override -notmatch '^v?\d+\.\d+\.\d+$') {
+            Fail "Not a stable release tag: $override" 'Only v<major>.<minor>.<patch> releases can be installed'
+        }
+        return $override
     }
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    } catch { }
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     try {
         $headers = @{ 'User-Agent' = 'lspc-installer'; 'Accept' = 'application/vnd.github+json' }
         $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$OfficialSlug/releases/latest" -Headers $headers -TimeoutSec 10 -ErrorAction Stop
@@ -332,15 +329,12 @@ function Install-FreshCheckout {
     if ([string]::IsNullOrWhiteSpace($tag)) {
         Fail 'Cannot determine the latest lspc release' "Check network access, or clone manually: git clone $RepoUrl `"$Dir`""
     }
-    if ($tag -notmatch '^v?\d+\.\d+\.\d+$') {
-        Fail "Not a stable release tag: $tag" 'Only v<major>.<minor>.<patch> releases can be installed'
-    }
     if (Test-Path -LiteralPath $Dir) {
         $entries = @(Get-ChildItem -LiteralPath $Dir -Force -ErrorAction SilentlyContinue)
         if ($entries.Count -gt 0) { Fail "Install directory is not empty: $Dir" 'Remove it, then run this installer again' }
     } else {
         $parent = Split-Path -Parent $Dir
-        if (-not [string]::IsNullOrWhiteSpace($parent) -and -not (Test-Path -LiteralPath $parent)) {
+        if (-not [string]::IsNullOrWhiteSpace($parent)) {
             New-Item -ItemType Directory -Path $parent -Force | Out-Null
         }
     }

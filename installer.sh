@@ -42,9 +42,7 @@ step_warn() {
 
 fail() {
   printf '  %s%s%s %s\n' "$red" '✗' "$reset" "$1" >&2
-  if [ $# -gt 1 ] && [ -n "$2" ]; then
-    printf '    %s-> %s%s\n' "$dim" "$2" "$reset" >&2
-  fi
+  printf '    %s-> %s%s\n' "$dim" "$2" "$reset" >&2
   exit 1
 }
 
@@ -165,7 +163,7 @@ printf '%s\n' "${bold}lspc installer${reset}"
 if ! command -v git >/dev/null 2>&1; then
   fail 'Git is required' 'Install Git from https://git-scm.com/downloads, then reopen the terminal'
 fi
-git_version="$(git --version 2>/dev/null | head -n 1)" || true
+git_version="$(git --version 2>/dev/null | head -n 1)"
 if [ -z "$git_version" ]; then
   fail 'Git is required but did not run' 'Reinstall Git from https://git-scm.com/downloads, then reopen the terminal'
 fi
@@ -208,7 +206,7 @@ read_lspc_name() {
 }
 
 is_lspc_checkout() {
-  if [ -z "${1:-}" ] || [ ! -d "$1" ] || [ ! -f "$1/package.json" ]; then return 1; fi
+  if [ ! -d "$1" ] || [ ! -f "$1/package.json" ]; then return 1; fi
   if [ "$(read_lspc_name "$1/package.json")" = 1 ]; then return 0; fi
   return 1
 }
@@ -268,7 +266,14 @@ assert_official_origin() {
 latest_release_tag() {
   local override release tag listing
   override="${LSPC_INSTALLER_TAG:-}"
-  if [ -n "$override" ]; then printf '%s' "$override"; return 0; fi
+  if [ -n "$override" ]; then
+    # Runs in a command substitution, so fail stops the installer through the caller's set -e.
+    if ! is_stable_tag "$override"; then
+      fail "Not a stable release tag: $override" 'Only v<major>.<minor>.<patch> releases can be installed'
+    fi
+    printf '%s' "$override"
+    return 0
+  fi
   release=''
   if command -v curl >/dev/null 2>&1; then
     release="$(curl -fsSL --max-time 10 -H 'User-Agent: lspc-installer' -H 'Accept: application/vnd.github+json' \
@@ -279,7 +284,7 @@ latest_release_tag() {
     if is_stable_tag "$tag"; then printf '%s' "$tag"; return 0; fi
   fi
   listing="$(git ls-remote --tags --refs --sort=-version:refname "$repo_url" < /dev/null 2>/dev/null || true)"
-  tag="$(printf '%s\n' "$listing" | sed -n 's#.*refs/tags/##p' | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+  tag="$(printf '%s\n' "$listing" | sed -n 's#.*refs/tags/##p' | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)"
   printf '%s' "$tag"
 }
 
@@ -325,9 +330,6 @@ clone_checkout() {
   tag="$(latest_release_tag)"
   if [ -z "$tag" ]; then
     fail 'Cannot determine the latest lspc release' "Check network access, or clone manually: git clone $repo_url \"$dir\""
-  fi
-  if ! is_stable_tag "$tag"; then
-    fail "Not a stable release tag: $tag" 'Only v<major>.<minor>.<patch> releases can be installed'
   fi
   if [ -e "$dir" ]; then
     if [ -n "$(ls -A "$dir" 2>/dev/null || true)" ]; then

@@ -36,9 +36,7 @@ step_warn() {
 
 fail() {
   printf '  %s%s%s %s\n' "$red" '✗' "$reset" "$1" >&2
-  if [ $# -gt 1 ] && [ -n "$2" ]; then
-    printf '    %s-> %s%s\n' "$dim" "$2" "$reset" >&2
-  fi
+  printf '    %s-> %s%s\n' "$dim" "$2" "$reset" >&2
   exit 1
 }
 
@@ -112,7 +110,6 @@ handled=''
 front_matter_name() {
   local file="$1/SKILL.md"
   local first='1'
-  local inside='0'
   local name=''
   local line
   [ -f "$file" ] || return 0
@@ -121,10 +118,8 @@ front_matter_name() {
     if [ "$first" = 1 ]; then
       [ "$line" = '---' ] || return 0
       first='0'
-      inside='1'
       continue
     fi
-    [ "$inside" = 1 ] || break
     [ "$line" = '---' ] && break
     case "$line" in
       name:*)
@@ -142,7 +137,6 @@ front_matter_name() {
 is_lspc_package() {
   local dir="$1"
   local file
-  if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then return 1; fi
   file="$dir/package.json"
   [ -f "$file" ] || return 1
   grep -Eq '"name"[[:space:]]*:[[:space:]]*"lspc"' "$file"
@@ -267,13 +261,11 @@ fi
 mark_handled() { handled="$handled$1"$'\n'; }
 
 was_handled() {
-  [ -n "$handled" ] || return 1
   printf '%s' "$handled" | grep -Fxq -- "$1"
 }
 
 scan_shim() {
   local file="$1"
-  if [ ! -e "$file" ] && [ ! -L "$file" ]; then return 0; fi
   if [ -d "$file" ] && [ ! -L "$file" ]; then return 0; fi
   if was_handled "$file"; then return 0; fi
   mark_handled "$file"

@@ -39,7 +39,9 @@ const powershellPath = path.join(
 );
 const useBash =
   bashPath !== null && spawnSync(bashPath, ['--version'], { encoding: 'utf8' }).status === 0;
-const script = useBash ? shellScript : powershellScript;
+const powershellAvailable = windows && fs.existsSync(powershellPath);
+const icacls = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe');
+const currentUser = os.userInfo().username;
 
 function profile(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lspc-'));
@@ -55,8 +57,8 @@ function profile(t) {
 
 // Keep PATH restricted to the temporary launcher directory plus the tools the
 // shell itself needs, so a real lspc command is never found or removed.
-function environment(home, prefix, bin) {
-  const pathValue = useBash
+function environment(home, prefix, bin, bash = useBash) {
+  const pathValue = bash
     ? [bin, path.join(prefix, 'bin'), '/usr/bin', '/bin'].join(':')
     : [bin, path.join(process.env.SystemRoot || 'C:\\Windows', 'System32')].join(';');
 
@@ -76,21 +78,38 @@ function environment(home, prefix, bin) {
 }
 
 function runCleanup(home, prefix, bin, args = []) {
-  const env = environment(home, prefix, bin);
-
   if (useBash) {
-    return spawnSync(bashPath, [script, ...args], {
-      env,
+    return spawnSync(bashPath, [shellScript, ...args], {
+      env: environment(home, prefix, bin),
       encoding: 'utf8',
       timeout: 120000,
       windowsHide: true,
     });
   }
 
+  return runPowerShellCleanup(home, prefix, bin, args);
+}
+
+// Runs cleanup.ps1 with Windows PowerShell 5.1 even when the tests above use bash,
+// so the PowerShell-only paths are covered on Windows machines that have bash.
+function runPowerShellCleanup(home, prefix, bin, args = []) {
   return spawnSync(
     powershellPath,
-    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, ...args],
-    { env, encoding: 'utf8', timeout: 120000, windowsHide: true },
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      powershellScript,
+      ...args,
+    ],
+    {
+      env: environment(home, prefix, bin, false),
+      encoding: 'utf8',
+      timeout: 120000,
+      windowsHide: true,
+    },
   );
 }
 
@@ -161,3 +180,84 @@ test('cleanup removes lspc skills and shims, keeps other skills, and leaves ~/.l
   assert.match(result.stdout, /Removed Codex skill lspc/);
   assert.match(result.stdout, /Left ~\/\.lspc in place/);
 });
+
+// Denies or restores read access for the current user only. Windows then reports
+// an access error for that file or folder, which is what the tests below need.
+function setReadDenied(target, denied) {
+  const args = denied
+    ? [target, '/deny', `${currentUser}:(RD)`]
+    : [target, '/remove:d', currentUser];
+  const result = spawnSync(icacls, args, { encoding: 'utf8', windowsHide: true });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+}
+
+test(
+  'cleanup.ps1 keeps a skill folder when its backup cannot be written',
+  { skip: !powershellAvailable },
+  (t) => {
+    const { home, prefix, bin } = profile(t);
+    const claudeSkills = path.join(home, '.claude', 'skills');
+    const state = path.join(home, '.lspc');
+    writeSkill(path.join(claudeSkills, 'lspc'), 'lspc');
+    fs.mkdirSync(state, { recursive: true });
+    // A file where the backups folder belongs makes the backup copy fail.
+    fs.writeFileSync(path.join(state, 'backups'), 'not a folder\n');
+
+    const result = runPowerShellCleanup(home, prefix, bin);
+    assert.notEqual(result.status, 0, result.stdout + result.stderr);
+    assert.equal(
+      fs.existsSync(path.join(claudeSkills, 'lspc', 'SKILL.md')),
+      true,
+      'a failed backup must never lead to the source being removed',
+    );
+    assert.doesNotMatch(result.stdout, /Removed Claude skill lspc/);
+  },
+);
+
+test(
+  'cleanup.ps1 reports an unreadable SKILL.md instead of calling the skill not lspc',
+  { skip: !powershellAvailable },
+  (t) => {
+    const { home, prefix, bin } = profile(t);
+    const claudeSkills = path.join(home, '.claude', 'skills');
+    const skillFile = path.join(claudeSkills, 'lspc', 'SKILL.md');
+    writeSkill(path.join(claudeSkills, 'lspc'), 'lspc');
+
+    setReadDenied(skillFile, true);
+    try {
+      const result = runPowerShellCleanup(home, prefix, bin);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.match(result.stdout, /Kept Claude skill lspc/);
+      assert.match(result.stdout, /could not read SKILL\.md/);
+      assert.doesNotMatch(result.stdout, /SKILL\.md name is not lspc/);
+    } finally {
+      setReadDenied(skillFile, false);
+    }
+    assert.equal(fs.existsSync(skillFile), true, 'an unreadable skill folder must be kept');
+  },
+);
+
+test(
+  'cleanup.ps1 reports a skills folder it cannot list instead of an empty listing',
+  { skip: !powershellAvailable },
+  (t) => {
+    const { home, prefix, bin } = profile(t);
+    const claudeSkills = path.join(home, '.claude', 'skills');
+    writeSkill(path.join(claudeSkills, 'lspc'), 'lspc');
+
+    setReadDenied(claudeSkills, true);
+    try {
+      const result = runPowerShellCleanup(home, prefix, bin);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.match(result.stdout, /Kept Claude skills directory/);
+      assert.match(result.stdout, /could not list/);
+    } finally {
+      setReadDenied(claudeSkills, false);
+    }
+    assert.equal(
+      fs.existsSync(path.join(claudeSkills, 'lspc', 'SKILL.md')),
+      true,
+      'an unlistable skills folder must be left alone',
+    );
+  },
+);

@@ -20,7 +20,6 @@ function Write-Step {
     $symbol = switch ($Kind) {
         'ok' { [char]0x2713 }
         'warn' { '!' }
-        default { [char]0x2717 }
     }
     $line = "  $symbol $Message"
     if (-not [string]::IsNullOrWhiteSpace($Detail)) { $line = "$line $Detail" }
@@ -30,9 +29,7 @@ function Write-Step {
 function Fail {
     param([string]$Message, [string]$Hint)
     [Console]::Error.WriteLine("  $([char]0x2717) $Message")
-    if (-not [string]::IsNullOrWhiteSpace($Hint)) {
-        [Console]::Error.WriteLine("    -> $Hint")
-    }
+    [Console]::Error.WriteLine("    -> $Hint")
     exit 1
 }
 
@@ -90,12 +87,13 @@ $script:kept = 0
 # Ownership evidence
 # ---------------------------------------------------------------------------
 
+# Returns the front-matter name, '' when there is none, or $null when SKILL.md cannot be read.
 function Get-FrontMatterName {
     param([string]$Dir)
     $file = Join-Path $Dir 'SKILL.md'
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return '' }
-    $lines = @(Get-Content -LiteralPath $file -ErrorAction SilentlyContinue)
-    if ($lines.Count -eq 0) { return '' }
+    try { $lines = @(Get-Content -LiteralPath $file -ErrorAction Stop) }
+    catch { return $null }
     if (([string]$lines[0]).Trim() -ne '---') { return '' }
     for ($index = 1; $index -lt $lines.Count; $index++) {
         $line = ([string]$lines[$index]).TrimEnd()
@@ -112,7 +110,6 @@ function Get-FrontMatterName {
 function Test-LspcPackage {
     param([string]$Dir)
     if ([string]::IsNullOrWhiteSpace($Dir)) { return $false }
-    if (-not (Test-Path -LiteralPath $Dir)) { return $false }
     $file = Join-Path $Dir 'package.json'
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $false }
     try { $package = Get-Content -LiteralPath $file -Raw -ErrorAction Stop | ConvertFrom-Json }
@@ -121,11 +118,9 @@ function Test-LspcPackage {
 }
 
 function Test-OurShim {
-    param([string]$File)
-    $item = Get-Item -LiteralPath $File -Force -ErrorAction SilentlyContinue
-    if ($null -eq $item) { return $false }
-    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-        $target = $item.Target
+    param([System.IO.FileSystemInfo]$Item)
+    if (($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        $target = $Item.Target
         if ($target -is [array]) { $target = [string]$target[0] }
         $target = [string]$target
         if ([string]::IsNullOrWhiteSpace($target)) { return $false }
@@ -136,20 +131,18 @@ function Test-OurShim {
         }
         return $false
     }
-    if ($item.PSIsContainer) { return $false }
-    try { $text = Get-Content -LiteralPath $File -Raw -ErrorAction Stop } catch { return $false }
+    try { $text = Get-Content -LiteralPath $Item.FullName -Raw -ErrorAction Stop } catch { return $false }
     return ($text -match 'lspc[\\/]+bin[\\/]+lspc\.mjs')
 }
 
+# Stops on the first copy error, so the caller never removes a source that was not backed up.
 function Backup-Skill {
     param([string]$Source, [string]$Label)
-    if (-not (Test-Path -LiteralPath $backupDir)) {
-        New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
-    }
+    New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
     $safe = $Label -replace '[\\/:~]', '_'
     $suffix = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + ([guid]::NewGuid().ToString('N').Substring(0, 8))
     $destination = Join-Path $backupDir "$safe.$suffix.bak"
-    Copy-Item -LiteralPath $Source -Destination $destination -Recurse -Force
+    Copy-Item -LiteralPath $Source -Destination $destination -Recurse -Force -ErrorAction Stop
     return $destination
 }
 
@@ -163,7 +156,14 @@ function Clean-SkillDirectory {
         Write-Step 'warn' "No $Label skills directory; nothing to clean" $Base
         return
     }
-    foreach ($entry in @(Get-ChildItem -LiteralPath $Base -Force -ErrorAction SilentlyContinue)) {
+    try {
+        $entries = @(Get-ChildItem -LiteralPath $Base -Force -ErrorAction Stop)
+    } catch {
+        Write-Step 'warn' "Kept $Label skills directory" "could not list it: $Base"
+        $script:kept++
+        return
+    }
+    foreach ($entry in $entries) {
         $name = $entry.Name
         if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
             Write-Step 'warn' "Kept $Label skill $name" 'symbolic link, not a managed skill folder'
@@ -175,7 +175,13 @@ function Clean-SkillDirectory {
             $script:kept++
             continue
         }
-        if ((Get-FrontMatterName $entry.FullName) -eq 'lspc') {
+        $frontName = Get-FrontMatterName $entry.FullName
+        if ($null -eq $frontName) {
+            Write-Step 'warn' "Kept $Label skill $name" 'could not read SKILL.md'
+            $script:kept++
+            continue
+        }
+        if ($frontName -eq 'lspc') {
             $destination = Backup-Skill $entry.FullName "cleanup-$Label-$name"
             Remove-Item -LiteralPath $entry.FullName -Recurse -Force
             Write-Step 'ok' "Removed $Label skill $name" "backup: $destination"
@@ -245,13 +251,14 @@ $handled = New-Object 'System.Collections.Generic.HashSet[string]' ([StringCompa
 
 function Scan-Shim {
     param([string]$File)
-    if ([string]::IsNullOrWhiteSpace($File)) { return }
     $item = Get-Item -LiteralPath $File -Force -ErrorAction SilentlyContinue
     if ($null -eq $item) { return }
     if ($item.PSIsContainer) { return }
+    # Any existing file counts as a found launcher, even when it was scanned before.
+    $script:launcherFound = $true
     if ($handled.Contains($File)) { return }
     [void]$handled.Add($File)
-    if (Test-OurShim $File) {
+    if (Test-OurShim $item) {
         Remove-Item -LiteralPath $File -Force
         Write-Step 'ok' "Removed launcher $($item.Name)" $File
         $script:removed++
@@ -267,7 +274,6 @@ $commands = @(Get-Command lspc -All -ErrorAction SilentlyContinue | Where-Object
 })
 foreach ($command in $commands) {
     $path = [string]$command.Path
-    if ([string]::IsNullOrWhiteSpace($path)) { $path = [string]$command.Source }
     if ([string]::IsNullOrWhiteSpace($path)) { continue }
     $launcherFound = $true
     Scan-Shim $path
@@ -279,11 +285,7 @@ if (-not [string]::IsNullOrWhiteSpace($npmPrefix)) {
         (Join-Path $npmPrefix 'lspc.ps1'),
         (Join-Path (Join-Path $npmPrefix 'bin') 'lspc')
     )) {
-        $item = Get-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue
-        if ($null -ne $item -and -not $item.PSIsContainer) {
-            $launcherFound = $true
-            Scan-Shim $candidate
-        }
+        Scan-Shim $candidate
     }
 }
 if (-not $launcherFound) {
