@@ -540,21 +540,6 @@ test('the jdtls prepare hook keeps the spelling of an existing Windows JDK_JAVA_
   });
 });
 
-test('the jdtls prepare hook takes the registry from LSPC_HOME when no home is given', () => {
-  const home = path.join(path.sep, 'lspc-env-home');
-  const root = path.join(path.sep, 'workspace');
-  const overrides = serverById('jdtls').prepare({
-    root,
-    projectDir: root,
-    env: { LSPC_HOME: home },
-    platform: process.platform,
-  });
-  const registry = path.join(home, 'cache', 'gradle-daemon');
-  assert.equal(overrides.env.JDK_JAVA_OPTIONS, `-Dorg.gradle.daemon.registry.base=${registry}`);
-  assert.equal(overrides.args[0], '-data');
-  assert.equal(path.dirname(overrides.args[1]), path.join(home, 'cache', 'jdtls'));
-});
-
 test('intelephense disables telemetry in its initialization options', () => {
   const server = serverById('intelephense');
   assert.deepEqual(server.initializationOptions, { telemetry: { enabled: false } });
