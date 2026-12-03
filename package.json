@@ -1,6 +1,6 @@
 {
   "name": "lspc",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A harness-neutral LSP client and language-server manager that gives any agent harness code intelligence through a CLI and a bundled skill.",
   "private": true,
   "license": "MIT",
