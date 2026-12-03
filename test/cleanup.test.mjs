@@ -181,9 +181,22 @@ test('cleanup removes lspc skills and shims, keeps other skills, and leaves ~/.l
   assert.match(result.stdout, /Left ~\/\.lspc in place/);
 });
 
-// Denies or restores read access for the current user only. Windows then reports
-// an access error for that file or folder, which is what the tests below need.
+// Denies or restores read access. On Windows this uses icacls for the current
+// user only; elsewhere it uses chmod, which root ignores, so those tests skip
+// when running as root. Restoring puts back the mode the target had before.
+const readModes = new Map();
+const canDenyRead = process.getuid?.() !== 0;
 function setReadDenied(target, denied) {
+  if (!windows) {
+    if (denied) {
+      readModes.set(target, fs.statSync(target).mode & 0o777);
+      fs.chmodSync(target, 0o000);
+    } else {
+      fs.chmodSync(target, readModes.get(target));
+      readModes.delete(target);
+    }
+    return;
+  }
   const args = denied
     ? [target, '/deny', `${currentUser}:(RD)`]
     : [target, '/remove:d', currentUser];
@@ -251,6 +264,55 @@ test(
       assert.equal(result.status, 0, result.stdout + result.stderr);
       assert.match(result.stdout, /Kept Claude skills directory/);
       assert.match(result.stdout, /could not list/);
+    } finally {
+      setReadDenied(claudeSkills, false);
+    }
+    assert.equal(
+      fs.existsSync(path.join(claudeSkills, 'lspc', 'SKILL.md')),
+      true,
+      'an unlistable skills folder must be left alone',
+    );
+  },
+);
+
+test(
+  'cleanup.sh reports an unreadable SKILL.md instead of calling the skill not lspc',
+  { skip: !useBash || !canDenyRead },
+  (t) => {
+    const { home, prefix, bin } = profile(t);
+    const claudeSkills = path.join(home, '.claude', 'skills');
+    const skillFile = path.join(claudeSkills, 'lspc', 'SKILL.md');
+    writeSkill(path.join(claudeSkills, 'lspc'), 'lspc');
+
+    setReadDenied(skillFile, true);
+    try {
+      const result = runCleanup(home, prefix, bin);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.match(result.stdout, /Kept Claude skill lspc/);
+      assert.match(result.stdout, /could not read SKILL\.md/);
+      assert.doesNotMatch(result.stdout, /SKILL\.md name is not lspc/);
+      assert.doesNotMatch(result.stderr, /Permission denied/);
+    } finally {
+      setReadDenied(skillFile, false);
+    }
+    assert.equal(fs.existsSync(skillFile), true, 'an unreadable skill folder must be kept');
+  },
+);
+
+test(
+  'cleanup.sh reports a skills folder it cannot list instead of an empty listing',
+  { skip: !useBash || !canDenyRead },
+  (t) => {
+    const { home, prefix, bin } = profile(t);
+    const claudeSkills = path.join(home, '.claude', 'skills');
+    writeSkill(path.join(claudeSkills, 'lspc'), 'lspc');
+
+    setReadDenied(claudeSkills, true);
+    try {
+      const result = runCleanup(home, prefix, bin);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.match(result.stdout, /Kept Claude skills directory/);
+      assert.match(result.stdout, /could not list it/);
     } finally {
       setReadDenied(claudeSkills, false);
     }

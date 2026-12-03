@@ -355,13 +355,13 @@ const FAKE_NPM = [
   '}',
 ].join('\n');
 
-// Runs install with the system steps enabled, against a fake npm and a
-// temporary global prefix that already holds an lspc link path.
-function runInstallWithFakeNpm(home, prefix, { unlinkFails }) {
+// Runs an installer command with the system steps enabled, against a fake npm
+// and a temporary global prefix. The command defaults to install.
+function runWithFakeNpm(home, prefix, { unlinkFails, command = ['install'] }) {
   const npmCli = path.join(home, 'fake-npm', 'npm-cli.js');
   fs.mkdirSync(path.dirname(npmCli), { recursive: true });
   fs.writeFileSync(npmCli, FAKE_NPM);
-  return spawnSync(process.execPath, [installer, 'install'], {
+  return spawnSync(process.execPath, [installer, ...command], {
     cwd: repoRoot,
     encoding: 'utf8',
     timeout: 120000,
@@ -380,11 +380,42 @@ test('a failed npm unlink is reported at once with the link path and the npm rea
   const link = path.join(prefix, 'node_modules', 'lspc');
   fs.mkdirSync(link, { recursive: true });
 
-  const result = runInstallWithFakeNpm(home, prefix, { unlinkFails: true });
+  const result = runWithFakeNpm(home, prefix, { unlinkFails: true });
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.ok(result.stderr.includes(`Cannot remove the existing global lspc link at ${link}`));
   assert.match(result.stderr, /npm ERR! boom/);
   assert.doesNotMatch(result.stderr, /did not create the expected global link/);
+});
+
+test('uninstall reports a failed npm unlink with the link path and the npm reason', (t) => {
+  const { home, prefix } = profile(t);
+  const link = path.join(prefix, 'node_modules', 'lspc');
+  fs.mkdirSync(path.dirname(link), { recursive: true });
+  // Uninstall only unlinks a global lspc that points at this checkout.
+  fs.symlinkSync(repoRoot, link, process.platform === 'win32' ? 'junction' : 'dir');
+
+  try {
+    const result = runWithFakeNpm(home, prefix, {
+      unlinkFails: true,
+      command: ['uninstall', '--all'],
+    });
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.ok(
+      result.stderr.includes(`Cannot remove the global lspc link at ${link}`),
+      result.stderr,
+    );
+    assert.match(result.stderr, /npm unlink exit 1/);
+    assert.match(result.stderr, /npm ERR! boom/);
+    assert.equal(fs.lstatSync(link).isSymbolicLink(), true, 'the link must stay when npm kept it');
+  } finally {
+    // Remove only the link itself, never the checkout it points at. A missing
+    // link (ENOENT) is fine; anything else is a real problem and is reported.
+    try {
+      fs.unlinkSync(link);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
 });
 
 test(
@@ -403,7 +434,7 @@ test(
     // A directory without write permission cannot lose its entries.
     fs.chmodSync(link, 0o555);
     try {
-      const result = runInstallWithFakeNpm(home, prefix, { unlinkFails: false });
+      const result = runWithFakeNpm(home, prefix, { unlinkFails: false });
       assert.equal(result.status, 1, result.stdout + result.stderr);
       assert.ok(result.stderr.includes(`Cannot remove ${link}`), result.stderr);
       assert.match(result.stderr, /EACCES|EPERM/);

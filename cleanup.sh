@@ -107,12 +107,14 @@ handled=''
 # ---------------------------------------------------------------------------
 
 # Front-matter "name:" value of <dir>/SKILL.md, using shell built-ins only.
+# Returns 1 when SKILL.md exists but cannot be opened for reading.
 front_matter_name() {
   local file="$1/SKILL.md"
   local first='1'
   local name=''
   local line
   [ -f "$file" ] || return 0
+  if ! { : < "$file"; } 2>/dev/null; then return 1; fi
   while IFS= read -r line || [ -n "$line" ]; do
     line="${line%$'\r'}"
     if [ "$first" = 1 ]; then
@@ -192,9 +194,15 @@ backup_skill() {
 clean_skill_dir() {
   local base="$1"
   local label="$2"
-  local entry name confirmed destination
+  local entry name confirmed destination front_name
   if [ ! -d "$base" ]; then
     step_warn "No $label skills directory; nothing to clean" "$base"
+    return 0
+  fi
+  # The glob below expands to nothing for an unlistable folder, so check first.
+  if ! ls -A -- "$base" >/dev/null 2>&1; then
+    step_warn "Kept $label skills directory" "could not list it: $base"
+    kept=$((kept + 1))
     return 0
   fi
   for entry in "$base"/*; do
@@ -210,8 +218,13 @@ clean_skill_dir() {
       kept=$((kept + 1))
       continue
     fi
+    if ! front_name="$(front_matter_name "$entry")"; then
+      step_warn "Kept $label skill $name" 'could not read SKILL.md'
+      kept=$((kept + 1))
+      continue
+    fi
     confirmed='0'
-    if [ "$(front_matter_name "$entry")" = 'lspc' ]; then confirmed='1'; fi
+    if [ "$front_name" = 'lspc' ]; then confirmed='1'; fi
     if [ "$confirmed" = 1 ]; then
       destination="$(backup_skill "$entry" "cleanup-$label-$name")"
       rm -rf -- "$entry"

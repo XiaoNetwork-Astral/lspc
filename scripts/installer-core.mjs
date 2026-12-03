@@ -925,7 +925,13 @@ function removeGlobalLink() {
           allowFailure: true,
         },
       );
-      if (result.status !== 0) fail('npm unlink failed', 'npm unlink -g lspc');
+      if (result.status !== 0) {
+        const detail = lastNonEmptyLine(result.stderr || result.stdout);
+        fail(
+          `Cannot remove the global lspc link at ${link} (npm unlink exit ${result.status})${detail ? `: ${detail.slice(0, 300)}` : ''}`,
+          'Run: npm unlink -g lspc, then run the uninstall again',
+        );
+      }
     }
 
     step('✓', 'Removed the global lspc command');
