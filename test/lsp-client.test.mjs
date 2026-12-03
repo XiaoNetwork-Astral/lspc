@@ -397,6 +397,43 @@ test('refreshOpenDocuments changes an edited file and closes a deleted one', asy
   assert.equal(client.openDocumentCount, 1);
 });
 
+test('a refresh whose document is evicted while it waits sends no didChange for it', async (t) => {
+  const fixture = await makeFixture(t);
+  const client = await fixture.start({ maxOpenDocuments: 1 });
+  const a = await fixture.write('a.ts', 'a\n');
+  const b = await fixture.write('b.ts', 'b\n');
+  await client.sync(a);
+  await fixture.write('a.ts', 'a changed on disk\n');
+
+  // The refresh of a waits in its stat call. Opening b there evicts a, so the
+  // refresh finds its document already closed when the new text arrives.
+  const realStat = fsp.stat;
+  let opened = false;
+  fsp.stat = async (target, ...rest) => {
+    if (!opened && path.resolve(String(target)) === path.resolve(a)) {
+      opened = true;
+      await client.sync(b);
+    }
+    return realStat(target, ...rest);
+  };
+  try {
+    await client.refreshOpenDocuments();
+  } finally {
+    fsp.stat = realStat;
+  }
+  await roundTrip(client);
+
+  const trace = fixture.trace();
+  assert.equal(opened, true);
+  assert.deepEqual(
+    incoming(trace, 'textDocument/didClose').map((message) => message.params.textDocument.uri),
+    [pathToUri(a)],
+  );
+  assert.deepEqual(incoming(trace, 'textDocument/didChange'), []);
+  assert.equal(client.openDocumentCount, 1);
+  assert.equal(client.documentText(b), 'b\n');
+});
+
 test('notifies didChangeWatchedFiles for open, change, and deletion when watchers are registered', async (t) => {
   const fixture = await makeFixture(t, {
     registerCapabilities: [
